@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.core.parser import OpenAPIParser
 from app.core.comparator import APIComparator
 from app.core.assessor import CompatibilityAssessor
+from app.core.reporter import ReportGenerator
 from app.notifiers.dingtalk import DingTalkNotifier
 from app.notifiers.feishu import FeishuNotifier
 from app.notifiers.wechat_work import WeChatWorkNotifier
@@ -561,6 +562,267 @@ def test_api_endpoints():
     print("\n✓ PASS: API接口正确返回所有变更")
 
 
+def test_detailed_composite_changes():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试7: oneOf/anyOf/allOf字段级变更详细展开")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_detailed_composite_v1.yaml",
+        "tests/spec_detailed_composite_v2.yaml"
+    )
+    diff_result = comparator.compare()
+    assessor = CompatibilityAssessor()
+    assessment = assessor.assess(diff_result)
+
+    print("\n✓ 所有变更:")
+    for i, c in enumerate(diff_result["changes"]):
+        icon = "🔴" if c.get("breaking") else "🟢"
+        ct = c.get("composite_type", "")
+        field = c.get("field_name", "")
+        loc = ""
+        if c.get("method") and c.get("path"):
+            loc = f"{c['method']} {c['path']}"
+        elif c.get("schema"):
+            loc = f"模型:{c['schema']}"
+        print(f"  {i+1}. {icon} [{c['type']}] {c['description']}")
+        print(f"     位置: {loc}, 复合结构: {ct}, 字段: {field}, 破坏性: {c.get('breaking')}")
+
+    # 1. 检查oneOf字段删除 - OrderSearch删除了endDate字段
+    order_search_field_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_removed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "endDate"
+    ]
+
+    print(f"\n✓ oneOf字段删除(endDate): {len(order_search_field_removed)}")
+    if len(order_search_field_removed) == 0:
+        print("❌ FAIL: oneOf中删除的字段没有被正确检测到")
+        all_passed = False
+        return
+
+    # 2. 检查oneOf必填变化 - UserSearch.page变为必填
+    user_search_required_changed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_required_changed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "page"
+        and c.get("new_value") == True
+    ]
+
+    print(f"✓ oneOf必填变化(page): {len(user_search_required_changed)}")
+    if len(user_search_required_changed) == 0:
+        print("❌ FAIL: oneOf中字段的必填变化没有被正确检测到")
+        all_passed = False
+        return
+
+    # 3. 检查oneOf字段删除 - UserSearch删除了maxAge字段
+    user_search_maxage_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_removed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "maxAge"
+    ]
+
+    print(f"✓ oneOf字段删除(maxAge): {len(user_search_maxage_removed)}")
+    if len(user_search_maxage_removed) == 0:
+        print("❌ FAIL: oneOf中删除的maxAge字段没有被正确检测到")
+        all_passed = False
+        return
+
+    # 4. 检查anyOf字段删除 - OrderResult删除了createTime字段
+    order_result_createtime_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_removed"
+        and c.get("composite_type") == "anyOf"
+        and c.get("field_name") == "createTime"
+    ]
+
+    print(f"✓ anyOf字段删除(createTime): {len(order_result_createtime_removed)}")
+    if len(order_result_createtime_removed) == 0:
+        print("❌ FAIL: anyOf中删除的createTime字段没有被正确检测到")
+        all_passed = False
+        return
+
+    # 5. 检查anyOf类型变化 - UserResult.age类型从integer变为string
+    user_result_age_type_changed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_type_changed"
+        and c.get("composite_type") == "anyOf"
+        and c.get("field_name") == "age"
+    ]
+
+    print(f"✓ anyOf类型变化(age): {len(user_result_age_type_changed)}")
+    if len(user_result_age_type_changed) == 0:
+        print("❌ FAIL: anyOf中age字段类型变化没有被正确检测到")
+        all_passed = False
+        return
+
+    # 6. 检查allOf多引用模型变更 - BaseEntity.id类型变化 + UserInfo.phone变为必填
+    baseentity_id_type_changed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_type_changed"
+        and c.get("composite_type") == "allOf"
+        and c.get("ref_name") == "BaseEntity"
+        and c.get("field_name") == "id"
+    ]
+
+    userinfo_phone_required_changed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_required_changed"
+        and c.get("composite_type") == "allOf"
+        and c.get("ref_name") == "UserInfo"
+        and c.get("field_name") == "phone"
+    ]
+
+    print(f"✓ allOf引用[BaseEntity]id类型变化: {len(baseentity_id_type_changed)}")
+    print(f"✓ allOf引用[UserInfo]phone必填变化: {len(userinfo_phone_required_changed)}")
+
+    if len(baseentity_id_type_changed) == 0 or len(userinfo_phone_required_changed) == 0:
+        print("❌ FAIL: allOf中不同引用模型的变更没有被分别记录")
+        all_passed = False
+        return
+
+    # 7. 检查字段级变更有正确的位置信息
+    field_level_changes = [
+        c for c in diff_result["changes"]
+        if c.get("type") in ["field_removed", "field_required_changed", "field_type_changed", "field_added"]
+        and c.get("composite_type")
+    ]
+
+    print(f"\n✓ 字段级变更总数: {len(field_level_changes)}")
+    for c in field_level_changes:
+        print(f"  - {c.get('composite_type')}: {c.get('field_name')} ({c.get('type')}) at {c.get('field_path', '')}")
+
+    if len(field_level_changes) < 7:
+        print(f"❌ FAIL: 字段级变更数量不足，预期至少7条，实际{len(field_level_changes)}条")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: oneOf/anyOf/allOf字段级变更正确展开")
+
+
+def test_detailed_composite_in_reports_and_api():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试8: 复合结构字段级变更出现在报告和API中")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_detailed_composite_v1.yaml",
+        "tests/spec_detailed_composite_v2.yaml"
+    )
+    diff_result = comparator.compare()
+    assessor = CompatibilityAssessor()
+    assessment = assessor.assess(diff_result)
+    reporter = ReportGenerator()
+
+    # 测试Markdown导出
+    md = reporter.generate_markdown(diff_result, include_details=True)
+
+    field_names_in_md = ["endDate", "maxAge", "createTime", "page", "age", "id", "phone"]
+    fields_found_in_md = []
+    for field in field_names_in_md:
+        if field in md:
+            fields_found_in_md.append(field)
+
+    print(f"\n✓ Markdown中找到的字段: {fields_found_in_md}")
+    if len(fields_found_in_md) < 5:
+        print(f"❌ FAIL: Markdown中缺少字段级变更明细，预期至少5个字段，实际{len(fields_found_in_md)}个")
+        all_passed = False
+        return
+
+    # 检查Markdown中有复合结构信息
+    if "复合结构" not in md:
+        print("❌ FAIL: Markdown中没有复合结构信息")
+        all_passed = False
+        return
+
+    # 测试HTML导出
+    html = reporter.generate_html(diff_result, include_details=True)
+
+    fields_found_in_html = []
+    for field in field_names_in_md:
+        if field in html:
+            fields_found_in_html.append(field)
+
+    print(f"✓ HTML中找到的字段: {fields_found_in_html}")
+    if len(fields_found_in_html) < 5:
+        print(f"❌ FAIL: HTML中缺少字段级变更明细，预期至少5个字段，实际{len(fields_found_in_html)}个")
+        all_passed = False
+        return
+
+    # 检查HTML中有复合结构信息
+    if "复合结构" not in html:
+        print("❌ FAIL: HTML中没有复合结构信息")
+        all_passed = False
+        return
+
+    # 测试API接口
+    print("\n测试API接口 - 字段级变更:")
+    import requests
+    base_url = "http://127.0.0.1:5000"
+
+    resp = requests.post(f"{base_url}/api/compare", json={
+        "source_a": "tests/spec_detailed_composite_v1.yaml",
+        "source_b": "tests/spec_detailed_composite_v2.yaml",
+        "save_history": False
+    })
+    data = resp.json()
+    changes = data["diff_result"]["changes"]
+
+    field_level_changes = [
+        c for c in changes
+        if c.get("field_name") in field_names_in_md
+    ]
+
+    print(f"  ✓ HTTP {resp.status_code}")
+    print(f"  ✓ 总变更: {data['diff_result']['summary']['total_changes']}")
+    print(f"  ✓ 字段级变更: {len(field_level_changes)}")
+
+    if len(field_level_changes) < 5:
+        print(f"  ❌ FAIL: API返回的字段级变更数量不足，预期至少5条，实际{len(field_level_changes)}条")
+        all_passed = False
+        return
+
+    # 测试门禁接口
+    print("\n测试门禁接口 - 破坏性变更应拦截:")
+    resp = requests.post(f"{base_url}/api/gate/check", json={
+        "source_a": "tests/spec_detailed_composite_v1.yaml",
+        "source_b": "tests/spec_detailed_composite_v2.yaml",
+        "strict_mode": True,
+        "save_history": False
+    })
+    data = resp.json()
+
+    print(f"  ✓ HTTP {resp.status_code}")
+    print(f"  ✓ 状态: {data['status']}")
+    print(f"  ✓ 是否通过: {data['passed']}")
+    print(f"  ✓ 破坏性变更数: {data['summary']['breaking_changes']}")
+
+    # 应该有破坏性变更，所以门禁不通过
+    if data["summary"]["breaking_changes"] < 3:
+        print(f"  ❌ FAIL: 门禁接口检测到的破坏性变更数量不足，预期至少3条，实际{data['summary']['breaking_changes']}条")
+        all_passed = False
+        return
+
+    # 检查破坏性变更中包含字段级变更
+    field_level_breaking = [
+        c for c in data["breaking_changes"]
+        if c.get("field_name")
+    ]
+
+    print(f"  ✓ 字段级破坏性变更: {len(field_level_breaking)}")
+    if len(field_level_breaking) < 2:
+        print(f"  ❌ FAIL: 门禁接口中字段级破坏性变更数量不足，预期至少2条，实际{len(field_level_breaking)}条")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: 复合结构字段级变更正确出现在报告和API中")
+
+
 if __name__ == "__main__":
     try:
         test_path_parameters()
@@ -569,6 +831,8 @@ if __name__ == "__main__":
         test_dingtalk_signature()
         test_report_export()
         test_api_endpoints()
+        test_detailed_composite_changes()
+        test_detailed_composite_in_reports_and_api()
 
         print("\n" + "=" * 70)
         if all_passed:

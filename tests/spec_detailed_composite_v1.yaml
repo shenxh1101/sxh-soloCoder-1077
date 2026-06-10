@@ -1,0 +1,142 @@
+openapi: 3.0.0
+info:
+  title: 复合结构详细对比测试 - V1
+  version: 1.0.0
+paths:
+  /search:
+    post:
+      summary: 搜索接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/UserSearch'
+                - $ref: '#/components/schemas/OrderSearch'
+      responses:
+        '200':
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/UserResult'
+                  - $ref: '#/components/schemas/OrderResult'
+
+  /users:
+    post:
+      summary: 创建用户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BaseEntity'
+                - $ref: '#/components/schemas/UserInfo'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseEntity'
+                  - $ref: '#/components/schemas/UserInfo'
+
+components:
+  schemas:
+    BaseEntity:
+      type: object
+      required:
+        - id
+        - createdAt
+      properties:
+        id:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    UserInfo:
+      type: object
+      required:
+        - name
+        - email
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        age:
+          type: integer
+        phone:
+          type: string
+
+    UserSearch:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+        minAge:
+          type: integer
+        maxAge:
+          type: integer
+        status:
+          type: string
+        page:
+          type: integer
+        pageSize:
+          type: integer
+
+    OrderSearch:
+      type: object
+      required:
+        - orderNo
+      properties:
+        orderNo:
+          type: string
+        status:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+
+    UserResult:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        age:
+          type: integer
+        phone:
+          type: string
+
+    OrderResult:
+      type: object
+      required:
+        - orderNo
+        - amount
+      properties:
+        orderNo:
+          type: string
+        amount:
+          type: number
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time

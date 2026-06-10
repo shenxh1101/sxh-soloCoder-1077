@@ -69,7 +69,7 @@ class APIComparator:
                 }
                 for key in ["field_name", "field_path", "is_request_body", "required",
                            "parameter_name", "parameter_in", "composite_type",
-                           "old_value", "new_value", "schema"]:
+                           "old_value", "new_value", "schema", "schema_id", "ref_name"]:
                     if key in detail:
                         change_entry[key] = detail[key]
                 result["changes"].append(change_entry)
@@ -106,7 +106,7 @@ class APIComparator:
                 }
                 for key in ["field_name", "field_path", "is_request_body", "required",
                            "parameter_name", "parameter_in", "composite_type",
-                           "old_value", "new_value"]:
+                           "old_value", "new_value", "schema_id", "ref_name"]:
                     if key in detail:
                         change_entry[key] = detail[key]
                 result["changes"].append(change_entry)
@@ -502,7 +502,7 @@ class APIComparator:
                         "description": f"引用模型变更: {schema_a['$ref']} -> {schema_b['$ref']}",
                         "field_path": prefix
                     })
-            elif is_request_body and not is_root_schema:
+            elif not is_root_schema:
                 ref_name = schema_a["$ref"]
                 schema_a_expanded = self.spec_a.get("schemas", {}).get(ref_name, {})
                 schema_b_expanded = self.spec_b.get("schemas", {}).get(ref_name, {})
@@ -512,7 +512,7 @@ class APIComparator:
                         schema_b_expanded,
                         prefix=f"{prefix}.{ref_name}" if prefix else ref_name,
                         is_root_schema=True,
-                        is_request_body=True
+                        is_request_body=is_request_body
                     )
                     changes.extend(sub_changes)
             return changes
@@ -688,6 +688,8 @@ class APIComparator:
         changes = []
 
         def get_schema_identifier(schema):
+            if "_ref_name" in schema:
+                return schema["_ref_name"]
             if "$ref" in schema:
                 return schema["$ref"]
             if "type" in schema:
@@ -706,33 +708,74 @@ class APIComparator:
 
         all_ids = set(ids_a) | set(ids_b)
 
+        def expand_schema_refs(schema, spec):
+            if "$ref" in schema:
+                ref_name = schema["$ref"]
+                return spec.get("schemas", {}).get(ref_name, schema)
+            return schema
+
         for sid in all_ids:
             if sid not in ids_a:
                 field_path = f"{prefix}.added.{sid}"
                 if not self.whitelist_manager.is_field_ignored(field_path):
+                    added_schema = schemas_b_by_id[sid]
                     changes.append({
                         "type": f"{composite_type}_option_added",
                         "composite_type": composite_type,
                         "schema_id": sid,
-                        "schema": schemas_b_by_id[sid],
+                        "schema": added_schema,
                         "severity": "minor",
                         "breaking": False,
                         "description": f"{composite_type.upper()} 新增可选模式: {sid}",
                         "field_path": prefix
                     })
+                    expanded = expand_schema_refs(added_schema, self.spec_b)
+                    if "properties" in expanded:
+                        for prop_name, prop_schema in expanded["properties"].items():
+                            is_required = prop_name in expanded.get("required", [])
+                            prop_path = f"{prefix}.added.{sid}.{prop_name}"
+                            if not self.whitelist_manager.is_field_ignored(prop_path):
+                                changes.append({
+                                    "type": "field_added",
+                                    "field_name": prop_name,
+                                    "required": is_required,
+                                    "schema": prop_schema,
+                                    "composite_type": composite_type,
+                                    "schema_id": sid,
+                                    "severity": "minor",
+                                    "breaking": False,
+                                    "description": f"{composite_type.upper()} 模式[{sid}]新增{'必填' if is_required else '可选'}字段: {prop_name}",
+                                    "field_path": f"{prefix}.{sid}"
+                                })
             elif sid not in ids_b:
                 field_path = f"{prefix}.removed.{sid}"
                 if not self.whitelist_manager.is_field_ignored(field_path):
+                    removed_schema = schemas_a_by_id[sid]
                     changes.append({
                         "type": f"{composite_type}_option_removed",
                         "composite_type": composite_type,
                         "schema_id": sid,
-                        "schema": schemas_a_by_id[sid],
+                        "schema": removed_schema,
                         "severity": "major",
                         "breaking": True,
                         "description": f"{composite_type.upper()} 移除模式: {sid}（可能导致现有请求失败）",
                         "field_path": prefix
                     })
+                    expanded = expand_schema_refs(removed_schema, self.spec_a)
+                    if "properties" in expanded:
+                        for prop_name, prop_schema in expanded["properties"].items():
+                            prop_path = f"{prefix}.removed.{sid}.{prop_name}"
+                            if not self.whitelist_manager.is_field_ignored(prop_path):
+                                changes.append({
+                                    "type": "field_removed",
+                                    "field_name": prop_name,
+                                    "composite_type": composite_type,
+                                    "schema_id": sid,
+                                    "severity": "major",
+                                    "breaking": True,
+                                    "description": f"{composite_type.upper()} 模式[{sid}]删除字段: {prop_name}",
+                                    "field_path": f"{prefix}.{sid}"
+                                })
             else:
                 idx_a = ids_a.index(sid)
                 idx_b = ids_b.index(sid)
@@ -745,6 +788,14 @@ class APIComparator:
                 for sc in sub_changes:
                     sc["composite_type"] = composite_type
                     sc["schema_id"] = sid
+                    if composite_type == "allOf" and "_ref_name" in schemas_a[idx_a]:
+                        sc["ref_name"] = schemas_a[idx_a]["_ref_name"]
+                    if sc["type"] in ["field_added", "field_removed", "field_required_changed", "field_type_changed"]:
+                        field_name = sc.get("field_name", "")
+                        if composite_type == "allOf" and sc.get("ref_name"):
+                            sc["description"] = f"{composite_type.upper()} 引用[{sc['ref_name']}] {sc['description']}"
+                        else:
+                            sc["description"] = f"{composite_type.upper()} 模式[{sid}] {sc['description']}"
                 changes.extend(sub_changes)
 
         return changes

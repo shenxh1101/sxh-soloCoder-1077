@@ -271,11 +271,18 @@ class OpenAPIParser:
         if "allOf" in schema:
             parsed_allOf = []
             for s in schema["allOf"]:
+                ref_name = None
+                if "$ref" in s:
+                    ref_name = s["$ref"].split("/")[-1]
                 parsed = self._parse_schema(s, resolved_refs, expand_refs=True)
                 if "_resolved" in parsed:
                     expanded = {k: v for k, v in parsed.items() if k not in ["$ref", "_resolved"]}
+                    if ref_name:
+                        expanded["_ref_name"] = ref_name
                     parsed_allOf.append(expanded)
                 else:
+                    if ref_name:
+                        parsed["_ref_name"] = ref_name
                     parsed_allOf.append(parsed)
             result["allOf"] = parsed_allOf
             merged = self._merge_all_of(parsed_allOf)

@@ -117,6 +117,18 @@ class ReportGenerator:
             if "field_name" in change:
                 lines.append(f"**字段**: `{change.get('field_name', '')}`")
 
+            if "composite_type" in change:
+                ct = change.get("composite_type", "")
+                if change.get("ref_name"):
+                    lines.append(f"**复合结构**: `{ct}` (引用模型: `{change.get('ref_name')}`)")
+                elif change.get("schema_id"):
+                    lines.append(f"**复合结构**: `{ct}` (模式: `{change.get('schema_id')}`)")
+                else:
+                    lines.append(f"**复合结构**: `{ct}`")
+
+            if "field_path" in change:
+                lines.append(f"**字段路径**: `{change.get('field_path', '')}`")
+
             if "status_code" in change:
                 lines.append(f"**状态码**: `{change.get('status_code', '')}`")
 
@@ -378,6 +390,18 @@ class ReportGenerator:
 
             if "field_name" in change:
                 details.append(f"<li><strong>字段:</strong> <code>{change.get('field_name', '')}</code></li>")
+
+            if "composite_type" in change:
+                ct = change.get("composite_type", "")
+                if change.get("ref_name"):
+                    details.append(f"<li><strong>复合结构:</strong> <code>{ct}</code> (引用模型: <code>{change.get('ref_name')}</code>)</li>")
+                elif change.get("schema_id"):
+                    details.append(f"<li><strong>复合结构:</strong> <code>{ct}</code> (模式: <code>{change.get('schema_id')}</code>)</li>")
+                else:
+                    details.append(f"<li><strong>复合结构:</strong> <code>{ct}</code></li>")
+
+            if "field_path" in change:
+                details.append(f"<li><strong>字段路径:</strong> <code>{change.get('field_path', '')}</code></li>")
 
             if "status_code" in change:
                 details.append(f"<li><strong>状态码:</strong> <code>{change.get('status_code', '')}</code></li>")
