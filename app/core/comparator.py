@@ -144,17 +144,17 @@ class APIComparator:
 
                 if "parameter_in" in change:
                     grouped["endpoints"][path][method]["parameters"].append(entry)
-                elif "is_request_body" in change:
+                elif change.get("is_request_body"):
                     grouped["endpoints"][path][method]["request_body"].append(entry)
-                elif change.get("type", "").startswith("response") or "response_code" in change:
-                    resp_code = str(change.get("response_code", "default"))
+                elif "status_code" in change or "response_code" in change or (not change.get("is_request_body", True) and "field_name" in change) or change.get("type", "").startswith("response"):
+                    resp_code = str(change.get("status_code") or change.get("response_code", "default"))
                     if resp_code not in grouped["endpoints"][path][method]["responses"]:
                         grouped["endpoints"][path][method]["responses"][resp_code] = []
                     grouped["endpoints"][path][method]["responses"][resp_code].append(entry)
                 else:
                     grouped["endpoints"][path][method]["other"].append(entry)
 
-            elif "schema" in change:
+            elif "schema" in change and "path" not in change:
                 schema_name = change["schema"]
                 if schema_name not in grouped["schemas"]:
                     grouped["schemas"][schema_name] = []
@@ -752,16 +752,49 @@ class APIComparator:
                 return set(schema["properties"].keys())
             return set()
 
-        def schema_overlap_score(schema_a, schema_b):
+        def get_required_set(schema):
+            return set(schema.get("required", []))
+
+        def get_property_type(schema, prop_name):
+            if "properties" in schema and prop_name in schema["properties"]:
+                return schema["properties"][prop_name].get("type")
+            return None
+
+        def schema_match_score(schema_a, schema_b):
             props_a = get_property_set(schema_a)
             props_b = get_property_set(schema_b)
+            req_a = get_required_set(schema_a)
+            req_b = get_required_set(schema_b)
+
             if not props_a and not props_b:
                 return 1.0
             if not props_a or not props_b:
                 return 0.0
-            intersection = props_a & props_b
-            union = props_a | props_b
-            return len(intersection) / len(union)
+
+            common_props = props_a & props_b
+            if not common_props:
+                return 0.0
+
+            prop_overlap = len(common_props) / len(props_a | props_b)
+
+            type_match_count = 0
+            for prop in common_props:
+                type_a = get_property_type(schema_a, prop)
+                type_b = get_property_type(schema_b, prop)
+                if type_a and type_b and type_a == type_b:
+                    type_match_count += 1
+            type_match_ratio = type_match_count / len(common_props) if common_props else 0.0
+
+            if req_a or req_b:
+                common_req = req_a & req_b
+                req_union = req_a | req_b
+                req_overlap = len(common_req) / len(req_union) if req_union else 0.0
+            else:
+                req_overlap = 1.0
+
+            total_score = (prop_overlap * 0.5) + (type_match_ratio * 0.35) + (req_overlap * 0.15)
+
+            return total_score
 
         def expand_schema_refs(schema, spec):
             if "$ref" in schema:
@@ -823,18 +856,23 @@ class APIComparator:
 
             best_match = None
             best_score = 0.0
+            second_best_score = 0.0
             for sid_b in list(ids_b):
                 if sid_b in matched_b:
                     continue
                 schema_b = schemas_b_by_id[sid_b]
                 if "_ref_name" in schema_b or "$ref" in schema_b:
                     continue
-                score = schema_overlap_score(schema_a, schema_b)
+                score = schema_match_score(schema_a, schema_b)
                 if score > best_score:
+                    second_best_score = best_score
                     best_score = score
                     best_match = sid_b
+                elif score > second_best_score:
+                    second_best_score = score
 
-            if best_match and best_score >= 0.3:
+            score_gap = best_score - second_best_score
+            if best_match and best_score >= 0.5 and score_gap >= 0.15:
                 matched_a.add(sid_a)
                 matched_b.add(best_match)
                 stable_id = get_stable_id(schema_a)
@@ -1013,6 +1051,7 @@ class APIComparator:
                 continue
 
             is_request = change.get("is_request_body", False)
+            is_parameter = "parameter_in" in change
 
             if "path" in change and "method" in change:
                 path = change["path"]
@@ -1022,21 +1061,32 @@ class APIComparator:
                     impact["by_endpoint"][key] = {
                         "path": path,
                         "method": method,
+                        "parameter_breaking_fields": 0,
                         "request_breaking_fields": 0,
                         "response_breaking_fields": 0,
                         "total_breaking_fields": 0,
                         "fields": []
                     }
 
+                if is_parameter:
+                    location = "parameter"
+                elif is_request:
+                    location = "request"
+                else:
+                    location = "response"
+
                 field_info = {
                     "field_name": change.get("field_name", change.get("parameter_name", change.get("type"))),
                     "type": change.get("type"),
-                    "location": "request" if is_request else "response",
+                    "location": location,
+                    "parameter_in": change.get("parameter_in"),
                     "severity": change.get("severity"),
                     "description": change.get("description")
                 }
 
-                if is_request:
+                if is_parameter:
+                    impact["by_endpoint"][key]["parameter_breaking_fields"] += 1
+                elif is_request:
                     impact["by_endpoint"][key]["request_breaking_fields"] += 1
                 else:
                     impact["by_endpoint"][key]["response_breaking_fields"] += 1

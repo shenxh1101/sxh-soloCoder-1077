@@ -5,6 +5,7 @@ from app.core.comparator import APIComparator
 from app.core.whitelist import WhitelistManager
 from app.core.assessor import CompatibilityAssessor
 from app.models import ComparisonHistory
+from app.models.gate_policy import GatePolicy
 
 
 DEFAULT_GATE_RULES = [
@@ -140,12 +141,13 @@ def gate_check():
     source_b = data.get("source_b")
     spec_a = data.get("spec_a")
     spec_b = data.get("spec_b")
-    strict_mode = data.get("strict_mode", False)
+    strict_mode = data.get("strict_mode", True)
     max_breaking_changes = data.get("max_breaking_changes", 0)
     allowed_breaking_change_types = data.get("allowed_breaking_change_types", [])
     save_history = data.get("save_history", True)
     task_name = data.get("task_name")
     gate_rules = data.get("gate_rules")
+    project_name = data.get("project_name")
 
     if (not source_a or not source_b) and (not spec_a or not spec_b):
         return jsonify({
@@ -190,12 +192,23 @@ def gate_check():
         breaking_count = len(filtered_breaking)
 
         all_changes = diff_result.get("changes", [])
-        gate_evaluation = apply_gate_rules(all_changes, gate_rules)
 
-        if strict_mode:
-            passed = breaking_count == 0 and gate_evaluation["blocked_count"] == 0
-        else:
-            passed = breaking_count <= max_breaking_changes
+        effective_rules = gate_rules
+        rules_source = "request"
+        if effective_rules is None and project_name:
+            project_rules = GatePolicy.get_rules_for_project(project_name)
+            if project_rules:
+                effective_rules = project_rules
+                rules_source = f"project:{project_name}"
+        if effective_rules is None:
+            effective_rules = DEFAULT_GATE_RULES
+            rules_source = "system_default"
+
+        gate_evaluation = apply_gate_rules(all_changes, effective_rules)
+
+        passed = gate_evaluation["blocked_count"] == 0
+        if not strict_mode:
+            passed = passed or breaking_count <= max_breaking_changes
 
         status_code = 200 if passed else 400
 
@@ -212,7 +225,8 @@ def gate_check():
                 "strict_mode": strict_mode,
                 "max_breaking_changes": max_breaking_changes,
                 "allowed_breaking_change_types": allowed_breaking_change_types,
-                "gate_rules": gate_rules if gate_rules else DEFAULT_GATE_RULES
+                "gate_rules": effective_rules,
+                "rules_source": rules_source
             },
             "gate_evaluation": {
                 "blocked_count": gate_evaluation["blocked_count"],

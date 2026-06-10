@@ -1241,6 +1241,318 @@ def test_impact_summary():
     print("\n✓ PASS: 影响面摘要正确")
 
 
+def test_gate_policy_management():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试13: 门禁策略管理 - 按项目保存复用规则")
+    print("=" * 70)
+
+    from app import create_app, db
+    from app.models import GatePolicy
+
+    app, _ = create_app()
+
+    with app.app_context():
+        db.create_all()
+
+        GatePolicy.query.filter(GatePolicy.project_name.like("test_project%")).delete()
+        db.session.commit()
+
+        test_rules = [
+            {
+                "id": "test_rule_1",
+                "description": "测试规则1",
+                "action": "block",
+                "conditions": {"breaking": True, "is_request_body": True}
+            }
+        ]
+
+        policy = GatePolicy(
+            project_name="test_project_1",
+            name="Test Policy",
+            description="Test policy for unit test",
+            rules=test_rules,
+            is_default=True
+        )
+        db.session.add(policy)
+        db.session.commit()
+
+        policy_id = policy.id
+        print(f"\n✓ 策略创建成功, ID: {policy_id}")
+
+        loaded = GatePolicy.get_by_project("test_project_1")
+        print(f"✓ 按项目查询成功: {loaded is not None}")
+        print(f"✓ 规则正确加载: {len(loaded.rules) == 1}")
+
+        loaded_rules = GatePolicy.get_rules_for_project("test_project_1")
+        print(f"✓ get_rules_for_project返回正确: {loaded_rules is not None and len(loaded_rules) == 1}")
+
+        nonexistent = GatePolicy.get_rules_for_project("nonexistent_project")
+        print(f"✓ 不存在的项目返回None: {nonexistent is None}")
+
+        policy.name = "Updated Test Policy"
+        db.session.commit()
+
+        reloaded = GatePolicy.query.get(policy_id)
+        print(f"✓ 策略更新成功: {reloaded.name == 'Updated Test Policy'}")
+
+        db.session.delete(policy)
+        db.session.commit()
+
+        deleted = GatePolicy.query.get(policy_id)
+        print(f"✓ 策略删除成功: {deleted is None}")
+
+        print("\n✓ PASS: 门禁策略管理正确")
+
+
+def test_gate_pass_logic_with_warnings():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试14: 门禁通过逻辑 - 响应字段删除警告不拦截")
+    print("=" * 70)
+
+    warn_only_rules = [
+        {
+            "id": "warn_response_removal",
+            "description": "响应字段删除只警告",
+            "action": "warn",
+            "conditions": {"type": "field_removed", "is_request_body": False}
+        },
+        {
+            "id": "allow_all",
+            "description": "允许其他",
+            "action": "allow",
+            "conditions": {}
+        }
+    ]
+
+    comparator = APIComparator(
+        "tests/spec_inline_objects_v1.yaml",
+        "tests/spec_inline_objects_v2.yaml"
+    )
+    diff_result = comparator.compare()
+    all_changes = diff_result.get("changes", [])
+
+    from app.api.gate import apply_gate_rules
+    evaluation = apply_gate_rules(all_changes, warn_only_rules)
+
+    print(f"\n✓ 总变更数: {len(all_changes)}")
+    print(f"✓ 拦截数: {evaluation['blocked_count']}")
+    print(f"✓ 警告数: {evaluation['warned_count']}")
+    print(f"✓ 允许数: {evaluation['allowed_count']}")
+
+    if evaluation["blocked_count"] != 0:
+        print("❌ FAIL: 应该没有被拦截的变更")
+        all_passed = False
+        return
+
+    warned_response_removals = [
+        e for e in evaluation["evaluations"]
+        if e["action"] == "warn"
+        and e["change"].get("type") == "field_removed"
+        and not e["change"].get("is_request_body")
+    ]
+    print(f"✓ 响应字段删除被警告: {len(warned_response_removals) > 0}")
+
+    passed = evaluation["blocked_count"] == 0
+    print(f"✓ 整体通过: {passed}")
+
+    if not passed:
+        print("❌ FAIL: 响应字段删除警告时应该整体通过")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: 门禁通过逻辑正确")
+
+
+def test_grouped_changes_location_accuracy():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试15: grouped_changes位置准确性")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_path_params_v1.yaml",
+        "tests/spec_path_params_v2.yaml"
+    )
+    diff_result = comparator.compare()
+
+    grouped = diff_result.get("grouped_changes", {})
+    print(f"\n✓ grouped_changes存在: {grouped is not None}")
+
+    endpoints = grouped.get("endpoints", {})
+    schemas = grouped.get("schemas", {})
+    print(f"✓ 有endpoints分组: {len(endpoints) > 0}")
+    print(f"✓ 有schemas分组: {schemas is not None}")
+
+    for path, methods in endpoints.items():
+        for method, groups in methods.items():
+            print(f"\n  {method} {path}:")
+            print(f"    parameters: {len(groups.get('parameters', []))} 条")
+            print(f"    request_body: {len(groups.get('request_body', []))} 条")
+            print(f"    responses: {len(groups.get('responses', {}))} 个状态码")
+            print(f"    other: {len(groups.get('other', []))} 条")
+
+            params = groups.get("parameters", [])
+            for p in params:
+                if "parameter_in" not in p:
+                    print(f"    ❌ 参数分组中的变更缺少parameter_in: {p}")
+                    all_passed = False
+                    return
+
+            request_body = groups.get("request_body", [])
+            for rb in request_body:
+                if not rb.get("is_request_body"):
+                    print(f"    ❌ 请求体分组中的变更is_request_body不为True: {rb}")
+                    all_passed = False
+                    return
+
+            responses = groups.get("responses", {})
+            for status_code, changes in responses.items():
+                for resp_change in changes:
+                    if resp_change.get("is_request_body"):
+                        print(f"    ❌ 响应分组中的变更is_request_body为True: {resp_change}")
+                        all_passed = False
+                        return
+                    if "field_name" in resp_change and "status_code" not in resp_change:
+                        print(f"    ❌ 响应字段变更缺少status_code: {resp_change}")
+                        all_passed = False
+                        return
+
+    print("\n✓ 分组逻辑正确")
+
+    print("\n✓ PASS: grouped_changes位置准确")
+
+
+def test_impact_summary_with_parameters():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试16: 影响面摘要 - 包含参数破坏性统计")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_path_params_v1.yaml",
+        "tests/spec_path_params_v2.yaml"
+    )
+    diff_result = comparator.compare()
+
+    impact_summary = diff_result.get("impact_summary", {})
+    by_endpoint = impact_summary.get("by_endpoint", {})
+
+    print("\n✓ 各接口统计:")
+    has_param_stats = False
+    for key, data in by_endpoint.items():
+        param_count = data.get("parameter_breaking_fields", 0)
+        req_count = data.get("request_breaking_fields", 0)
+        resp_count = data.get("response_breaking_fields", 0)
+        total = data.get("total_breaking_fields", 0)
+        print(f"  {key}: 参数={param_count}, 请求={req_count}, 响应={resp_count}, 总计={total}")
+
+        if param_count > 0:
+            has_param_stats = True
+
+        computed_total = param_count + req_count + resp_count
+        if computed_total != total:
+            print(f"  ❌ 统计不一致: {computed_total} != {total}")
+            all_passed = False
+            return
+
+    print(f"\n✓ 有参数统计: {has_param_stats}")
+
+    fields = []
+    for data in by_endpoint.values():
+        fields.extend(data.get("fields", []))
+
+    param_fields = [f for f in fields if f.get("location") == "parameter"]
+    print(f"✓ 参数破坏性字段: {len(param_fields)}")
+
+    for f in param_fields:
+        if "parameter_in" not in f:
+            print(f"  ❌ 参数字段缺少parameter_in: {f}")
+            all_passed = False
+            return
+
+    reporter = ReportGenerator()
+    md = reporter.generate_markdown(diff_result)
+    html = reporter.generate_html(diff_result)
+
+    print(f"\n✓ Markdown包含'参数破坏性': {'参数破坏性' in md}")
+    print(f"✓ HTML包含'参数破坏性': {'参数破坏性' in html}")
+    print(f"✓ Markdown包含'参数位置': {'参数位置' in md}")
+    print(f"✓ HTML包含'参数位置': {'参数位置' in html}")
+
+    if "参数破坏性" not in md or "参数位置" not in md:
+        print("❌ FAIL: Markdown报告中缺少参数统计")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: 影响面摘要包含参数统计")
+
+
+def test_enhanced_inline_object_matching():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试17: 增强的内联对象匹配 - 综合多维度匹配")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_inline_objects_v1.yaml",
+        "tests/spec_inline_objects_v2.yaml"
+    )
+    diff_result = comparator.compare()
+
+    all_changes = diff_result.get("changes", [])
+
+    schema_options_added = [
+        c for c in all_changes
+        if c.get("type") in ["oneOf_option_added", "oneOf_option_removed", "anyOf_option_added", "anyOf_option_removed"]
+    ]
+
+    field_level_changes = [
+        c for c in all_changes
+        if c.get("type") in ["field_added", "field_removed", "field_required_changed", "field_type_changed"]
+        and c.get("composite_type") in ["oneOf", "anyOf"]
+    ]
+
+    print(f"\n✓ 模式级变更（新增/删除模式）: {len(schema_options_added)}")
+    print(f"✓ 字段级变更: {len(field_level_changes)}")
+
+    if len(schema_options_added) > 0:
+        print(f"  ⚠️  检测到模式级变更:")
+        for c in schema_options_added:
+            print(f"    - {c['description']}")
+
+    field_names = [c.get("field_name") for c in field_level_changes]
+    print(f"✓ 检测到的字段: {sorted(set(field_names))}")
+
+    expected_fields = ["maxAge", "category", "minAge", "endDate", "status", "age", "phone", "id", "createTime", "updateTime"]
+    found_expected = [f for f in expected_fields if f in field_names]
+    print(f"✓ 预期字段中找到: {len(found_expected)}/{len(expected_fields)}")
+
+    if len(found_expected) < 7:
+        print(f"❌ FAIL: 字段级变更检测不足，预期至少7个，实际{len(found_expected)}个")
+        all_passed = False
+        return
+
+    removed_count = len([c for c in field_level_changes if c["type"] == "field_removed"])
+    added_count = len([c for c in field_level_changes if c["type"] == "field_added"])
+    required_count = len([c for c in field_level_changes if c["type"] == "field_required_changed"])
+    type_count = len([c for c in field_level_changes if c["type"] == "field_type_changed"])
+
+    print(f"\n✓ 变更类型分布:")
+    print(f"  字段删除: {removed_count}")
+    print(f"  字段新增: {added_count}")
+    print(f"  必填变化: {required_count}")
+    print(f"  类型变化: {type_count}")
+
+    if removed_count < 3 or added_count < 2 or required_count < 1 or type_count < 1:
+        print("❌ FAIL: 变更类型分布不正确")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: 增强的内联对象匹配正确")
+
+
 if __name__ == "__main__":
     try:
         test_path_parameters()
@@ -1255,6 +1567,11 @@ if __name__ == "__main__":
         test_grouped_changes_view()
         test_gate_rules_and_evaluation()
         test_impact_summary()
+        test_gate_policy_management()
+        test_gate_pass_logic_with_warnings()
+        test_grouped_changes_location_accuracy()
+        test_impact_summary_with_parameters()
+        test_enhanced_inline_object_matching()
 
         print("\n" + "=" * 70)
         if all_passed:

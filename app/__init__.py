@@ -40,12 +40,15 @@ def create_app(config_path=None):
 
     db.init_app(app)
 
-    from app.models import ComparisonHistory, PollingTask
+    from app.models import ComparisonHistory, PollingTask, GatePolicy
     with app.app_context():
         db.create_all()
 
     from app.api import api_bp
     app.register_blueprint(api_bp, url_prefix="/api")
+
+    from app.api.gate_policy import bp as gate_policy_bp
+    app.register_blueprint(gate_policy_bp)
 
     if config["scheduler"]["enabled"]:
         from app.core.poller import setup_scheduler
