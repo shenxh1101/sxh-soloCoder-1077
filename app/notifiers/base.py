@@ -43,13 +43,15 @@ class BaseNotifier(ABC):
 
         return "\n".join(lines)
 
-    def _post(self, payload, headers=None):
+    def _post(self, payload, headers=None, url=None):
         if headers is None:
             headers = {"Content-Type": "application/json"}
 
+        target_url = url if url else self.webhook_url
+
         try:
             response = requests.post(
-                self.webhook_url,
+                target_url,
                 data=json.dumps(payload),
                 headers=headers,
                 timeout=10
@@ -58,3 +60,13 @@ class BaseNotifier(ABC):
             return True, response.text
         except Exception as e:
             return False, str(e)
+
+    def dry_run(self, title, content, diff_result=None):
+        return {
+            "url": self.webhook_url,
+            "has_secret": bool(self.secret),
+            "webhook_url": self.webhook_url,
+            "title": title,
+            "content": content,
+            "summary": self._format_summary(diff_result)
+        }

@@ -80,3 +80,39 @@ class NotificationManager:
 
     def get_available_channels(self):
         return list(self.notifiers.keys())
+
+    def dry_run_all(self, title, content, diff_result=None, channels=None):
+        results = {}
+        target_notifiers = self.notifiers
+
+        if channels:
+            target_notifiers = {
+                name: notifier
+                for name, notifier in self.notifiers.items()
+                if name in channels
+            }
+
+        for name, notifier in target_notifiers.items():
+            try:
+                result = notifier.dry_run(title, content, diff_result)
+                results[name] = {
+                    "success": True,
+                    "result": result
+                }
+            except Exception as e:
+                results[name] = {
+                    "success": False,
+                    "error": str(e)
+                }
+
+        return results
+
+    def dry_run_channel(self, channel, title, content, diff_result=None):
+        if channel not in self.notifiers:
+            return {"success": False, "error": f"Channel {channel} not found"}
+
+        try:
+            result = self.notifiers[channel].dry_run(title, content, diff_result)
+            return {"success": True, "result": result}
+        except Exception as e:
+            return {"success": False, "error": str(e)}

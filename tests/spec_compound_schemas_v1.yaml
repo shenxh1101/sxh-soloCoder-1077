@@ -1,0 +1,124 @@
+openapi: "3.0.0"
+info:
+  title: Compound Schemas Test API V1
+  version: "1.0.0"
+paths:
+  /users:
+    post:
+      summary: 创建用户
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+  /search:
+    post:
+      summary: 搜索
+      operationId: search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '200':
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+components:
+  schemas:
+    BaseEntity:
+      type: object
+      properties:
+        id:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - createdAt
+    UserCreate:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+      required:
+        - name
+        - email
+    User:
+      allOf:
+        - $ref: '#/components/schemas/BaseEntity'
+        - type: object
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+            age:
+              type: integer
+          required:
+            - name
+            - email
+    SearchRequest:
+      oneOf:
+        - $ref: '#/components/schemas/UserSearch'
+        - $ref: '#/components/schemas/OrderSearch'
+    UserSearch:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [user]
+        keyword:
+          type: string
+      required:
+        - type
+        - keyword
+    OrderSearch:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [order]
+        orderNo:
+          type: string
+      required:
+        - type
+        - orderNo
+    SearchResponse:
+      anyOf:
+        - $ref: '#/components/schemas/UserResult'
+        - $ref: '#/components/schemas/OrderResult'
+      additionalProperties:
+        type: string
+    UserResult:
+      type: object
+      properties:
+        resultType:
+          type: string
+          enum: [user]
+        user:
+          $ref: '#/components/schemas/User'
+    OrderResult:
+      type: object
+      properties:
+        resultType:
+          type: string
+          enum: [order]
+        orderNo:
+          type: string

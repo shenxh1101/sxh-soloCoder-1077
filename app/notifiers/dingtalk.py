@@ -22,6 +22,14 @@ class DingTalkNotifier(BaseNotifier):
         sign = urllib.parse.quote_plus(base64.b64encode(hmac_code))
         return timestamp, sign
 
+    def _build_signed_url(self):
+        url = self.webhook_url
+        timestamp, sign = self._generate_sign()
+        if timestamp and sign:
+            separator = "&" if "?" in url else "?"
+            url = f"{url}{separator}timestamp={timestamp}&sign={sign}"
+        return url
+
     def send_notification(self, title, content, diff_result=None):
         summary = self._format_summary(diff_result)
         full_content = f"{content}\n\n{summary}".strip()
@@ -34,9 +42,25 @@ class DingTalkNotifier(BaseNotifier):
             }
         }
 
-        url = self.webhook_url
-        timestamp, sign = self._generate_sign()
-        if timestamp and sign:
-            url = f"{url}&timestamp={timestamp}&sign={sign}"
+        url = self._build_signed_url()
+        return self._post(payload, url=url)
 
-        return self._post(payload)
+    def dry_run(self, title, content, diff_result=None):
+        summary = self._format_summary(diff_result)
+        full_content = f"{content}\n\n{summary}".strip()
+
+        payload = {
+            "msgtype": "markdown",
+            "markdown": {
+                "title": title,
+                "text": f"# {title}\n\n{full_content}"
+            }
+        }
+
+        url = self._build_signed_url()
+        return {
+            "url": url,
+            "payload": payload,
+            "has_secret": bool(self.secret),
+            "webhook_url": self.webhook_url
+        }

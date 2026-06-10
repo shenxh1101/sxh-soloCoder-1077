@@ -16,6 +16,12 @@ class CompatibilityAssessor:
             "schema_removed": {"severity": "major", "impact": "删除的模型可能被引用"},
             "enum_changed": {"severity": "major", "impact": "移除枚举值可能导致现有数据无效"},
             "deprecation_changed": {"severity": "info", "impact": "取消弃用标记本身不破坏兼容"},
+            "oneOf_option_removed": {"severity": "major", "impact": "移除oneOf选项可能导致现有请求匹配失败"},
+            "anyOf_option_removed": {"severity": "major", "impact": "移除anyOf选项可能导致现有请求匹配失败"},
+            "allOf_option_removed": {"severity": "major", "impact": "移除allOf选项可能导致字段缺失"},
+            "additional_properties_removed": {"severity": "major", "impact": "移除additionalProperties约束可能导致解析行为变化"},
+            "additional_properties_changed": {"severity": "major", "impact": "additionalProperties类型变更可能导致解析错误"},
+            "additional_properties_type_changed": {"severity": "major", "impact": "additionalProperties类型变更可能导致解析错误"},
         }
 
         self.non_breaking_change_types = {
@@ -29,6 +35,10 @@ class CompatibilityAssessor:
             "field_added": {"severity": "minor", "impact": "新增可选字段不影响现有客户端"},
             "field_format_changed": {"severity": "minor", "impact": "格式变更通常不影响兼容性"},
             "schema_added": {"severity": "minor", "impact": "新增模型不影响现有客户端"},
+            "oneOf_option_added": {"severity": "minor", "impact": "新增oneOf选项不影响现有请求"},
+            "anyOf_option_added": {"severity": "minor", "impact": "新增anyOf选项不影响现有请求"},
+            "allOf_option_added": {"severity": "minor", "impact": "新增allOf选项不影响现有请求"},
+            "additional_properties_added": {"severity": "minor", "impact": "新增additionalProperties约束不影响现有请求"},
         }
 
     def assess(self, diff_result):
@@ -41,7 +51,21 @@ class CompatibilityAssessor:
         }
 
         for change in diff_result.get("changes", []):
-            if change.get("breaking"):
+            is_breaking = change.get("breaking", False)
+
+            if change.get("type") == "field_added" and change.get("required", False):
+                if change.get("is_request_body", False):
+                    is_breaking = True
+                    change["breaking"] = True
+                    change["severity"] = "major"
+
+            if change.get("type") == "field_required_changed" and change.get("new_value", False):
+                if change.get("is_request_body", False):
+                    is_breaking = True
+                    change["breaking"] = True
+                    change["severity"] = "major"
+
+            if is_breaking:
                 assessed = self._assess_breaking_change(change)
                 result["breaking_changes"].append(assessed)
             else:
@@ -60,10 +84,17 @@ class CompatibilityAssessor:
             "impact": "可能破坏兼容性"
         })
 
+        impact = info.get("impact", "")
+
+        if change_type == "field_added" and change.get("is_request_body") and change.get("required"):
+            impact = "请求体新增必填字段会导致缺少该字段的现有请求失败"
+        elif change_type == "field_required_changed" and change.get("is_request_body") and change.get("new_value"):
+            impact = "请求体字段变为必填会导致缺少该字段的现有请求失败"
+
         return {
             **change,
             "severity": info.get("severity", change.get("severity", "major")),
-            "impact": info.get("impact", ""),
+            "impact": impact,
             "compatibility": "breaking"
         }
 
@@ -74,10 +105,17 @@ class CompatibilityAssessor:
             "impact": "不影响现有兼容性"
         })
 
+        impact = info.get("impact", "")
+
+        if change_type == "field_added" and not change.get("is_request_body") and change.get("required"):
+            impact = "响应模型新增必填字段不影响现有客户端（客户端会忽略多余字段）"
+        elif change_type == "field_required_changed" and not change.get("is_request_body") and change.get("new_value"):
+            impact = "响应模型字段变为必填不影响现有客户端（客户端会忽略多余字段）"
+
         return {
             **change,
             "severity": info.get("severity", change.get("severity", "minor")),
-            "impact": info.get("impact", ""),
+            "impact": impact,
             "compatibility": "non_breaking"
         }
 

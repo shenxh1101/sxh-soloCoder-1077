@@ -1,0 +1,55 @@
+openapi: "3.0.0"
+info:
+  title: Path Parameters Test API V1
+  version: "1.0.0"
+paths:
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 用户ID
+        schema:
+          type: integer
+      - name: X-Request-Id
+        in: header
+        required: false
+        description: 请求ID
+        schema:
+          type: string
+    get:
+      summary: 获取用户详情
+      operationId: getUser
+      parameters:
+        - name: include
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+  /organizations/{orgId}/members/{memberId}:
+    parameters:
+      - name: orgId
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: memberId
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: 获取组织成员
+      operationId: getOrgMember
+      responses:
+        '200':
+          description: 成功
+    put:
+      summary: 更新组织成员
+      operationId: updateOrgMember
+      responses:
+        '200':
+          description: 成功

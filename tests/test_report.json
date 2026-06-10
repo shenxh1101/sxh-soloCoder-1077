@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-06-10T08:23:17.366360",
+  "generated_at": "2026-06-10T08:53:25.814678",
   "diff_result": {
     "info": {
       "title_a": "User API",
@@ -9,39 +9,6 @@
     },
     "endpoints": {
       "added": [
-        {
-          "path": "/users/{id}",
-          "method": "DELETE",
-          "operation": {
-            "summary": "删除用户",
-            "description": "",
-            "operationId": "deleteUser",
-            "tags": [
-              "users"
-            ],
-            "parameters": [
-              {
-                "name": "id",
-                "in": "path",
-                "description": "",
-                "required": true,
-                "deprecated": false,
-                "schema": {
-                  "type": "integer"
-                }
-              }
-            ],
-            "requestBody": null,
-            "responses": {
-              "204": {
-                "description": "用户删除成功",
-                "content": {}
-              }
-            },
-            "deprecated": false,
-            "security": []
-          }
-        },
         {
           "path": "/users/{id}/roles",
           "method": "GET",
@@ -73,7 +40,24 @@
                     "schema": {
                       "type": "array",
                       "items": {
-                        "$ref": "Role"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "$ref": "Role",
+                        "_resolved": true
                       }
                     }
                   }
@@ -81,7 +65,42 @@
               }
             },
             "deprecated": false,
-            "security": []
+            "security": [],
+            "_path_parameters": []
+          }
+        },
+        {
+          "path": "/users/{id}",
+          "method": "DELETE",
+          "operation": {
+            "summary": "删除用户",
+            "description": "",
+            "operationId": "deleteUser",
+            "tags": [
+              "users"
+            ],
+            "parameters": [
+              {
+                "name": "id",
+                "in": "path",
+                "description": "",
+                "required": true,
+                "deprecated": false,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "requestBody": null,
+            "responses": {
+              "204": {
+                "description": "用户删除成功",
+                "content": {}
+              }
+            },
+            "deprecated": false,
+            "security": [],
+            "_path_parameters": []
           }
         }
       ],
@@ -126,50 +145,30 @@
               "description": "新增响应状态码: 400"
             }
           ]
-        }
-      ]
-    },
-    "schemas": {
-      "added": [
+        },
         {
-          "name": "Role",
-          "schema": {
-            "type": "object",
-            "required": [
-              "id",
-              "name"
-            ],
-            "properties": {
-              "id": {
-                "type": "integer"
-              },
-              "name": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      ],
-      "removed": [],
-      "modified": [
-        {
-          "name": "UserUpdate",
+          "path": "/users",
+          "method": "POST",
           "changes": [
             {
               "type": "field_added",
               "field_name": "phone",
-              "required": false,
+              "required": true,
               "schema": {
                 "type": "string"
               },
-              "severity": "minor",
-              "breaking": false,
-              "description": "新增可选字段: phone",
-              "field_path": "schema.UserUpdate"
-            },
+              "severity": "major",
+              "breaking": true,
+              "description": "新增必填字段: phone（请求体新增必填字段，可能导致现有请求失败）",
+              "field_path": "POST /users.requestBody.application/json.UserCreate",
+              "is_request_body": true
+            }
+          ]
+        },
+        {
+          "path": "/users/{id}",
+          "method": "PUT",
+          "changes": [
             {
               "type": "field_added",
               "field_name": "status",
@@ -185,25 +184,64 @@
               "severity": "minor",
               "breaking": false,
               "description": "新增可选字段: status",
-              "field_path": "schema.UserUpdate"
-            }
-          ]
-        },
-        {
-          "name": "User",
-          "changes": [
+              "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+              "is_request_body": true
+            },
             {
               "type": "field_added",
               "field_name": "phone",
               "required": false,
               "schema": {
-                "type": "string",
-                "description": "手机号"
+                "type": "string"
               },
               "severity": "minor",
               "breaking": false,
               "description": "新增可选字段: phone",
-              "field_path": "schema.User"
+              "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+              "is_request_body": true
+            }
+          ]
+        }
+      ]
+    },
+    "schemas": {
+      "added": [
+        {
+          "name": "Role",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        }
+      ],
+      "removed": [],
+      "modified": [
+        {
+          "name": "User",
+          "changes": [
+            {
+              "type": "field_type_changed",
+              "old_value": "integer",
+              "new_value": "string",
+              "severity": "major",
+              "breaking": true,
+              "description": "字段类型变更: integer -> string",
+              "field_path": "schema.User.age",
+              "field_name": "age"
             },
             {
               "type": "field_added",
@@ -215,13 +253,26 @@
                   "active",
                   "inactive",
                   "pending"
-                ],
-                "description": "用户状态"
+                ]
               },
               "severity": "major",
               "breaking": false,
               "description": "新增必填字段: status",
-              "field_path": "schema.User"
+              "field_path": "schema.User",
+              "is_request_body": false
+            },
+            {
+              "type": "field_added",
+              "field_name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "severity": "minor",
+              "breaking": false,
+              "description": "新增可选字段: phone",
+              "field_path": "schema.User",
+              "is_request_body": false
             },
             {
               "type": "field_added",
@@ -229,22 +280,13 @@
               "required": false,
               "schema": {
                 "type": "string",
-                "format": "date-time",
-                "description": "更新时间"
+                "format": "date-time"
               },
               "severity": "minor",
               "breaking": false,
               "description": "新增可选字段: updatedAt",
-              "field_path": "schema.User"
-            },
-            {
-              "type": "field_type_changed",
-              "old_value": "integer",
-              "new_value": "string",
-              "severity": "major",
-              "breaking": true,
-              "description": "字段类型变更: integer -> string",
-              "field_path": "schema.User.age"
+              "field_path": "schema.User",
+              "is_request_body": false
             }
           ]
         },
@@ -256,60 +298,55 @@
               "field_name": "phone",
               "required": true,
               "schema": {
-                "type": "string",
-                "description": "手机号"
+                "type": "string"
               },
               "severity": "major",
               "breaking": false,
               "description": "新增必填字段: phone",
-              "field_path": "schema.UserCreate"
+              "field_path": "schema.UserCreate",
+              "is_request_body": false
+            }
+          ]
+        },
+        {
+          "name": "UserUpdate",
+          "changes": [
+            {
+              "type": "field_added",
+              "field_name": "status",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive",
+                  "pending"
+                ]
+              },
+              "severity": "minor",
+              "breaking": false,
+              "description": "新增可选字段: status",
+              "field_path": "schema.UserUpdate",
+              "is_request_body": false
+            },
+            {
+              "type": "field_added",
+              "field_name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "severity": "minor",
+              "breaking": false,
+              "description": "新增可选字段: phone",
+              "field_path": "schema.UserUpdate",
+              "is_request_body": false
             }
           ]
         }
       ]
     },
     "changes": [
-      {
-        "type": "endpoint_added",
-        "path": "/users/{id}",
-        "method": "DELETE",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增接口: DELETE /users/{id}",
-        "details": {
-          "path": "/users/{id}",
-          "method": "DELETE",
-          "operation": {
-            "summary": "删除用户",
-            "description": "",
-            "operationId": "deleteUser",
-            "tags": [
-              "users"
-            ],
-            "parameters": [
-              {
-                "name": "id",
-                "in": "path",
-                "description": "",
-                "required": true,
-                "deprecated": false,
-                "schema": {
-                  "type": "integer"
-                }
-              }
-            ],
-            "requestBody": null,
-            "responses": {
-              "204": {
-                "description": "用户删除成功",
-                "content": {}
-              }
-            },
-            "deprecated": false,
-            "security": []
-          }
-        }
-      },
       {
         "type": "endpoint_added",
         "path": "/users/{id}/roles",
@@ -348,7 +385,24 @@
                     "schema": {
                       "type": "array",
                       "items": {
-                        "$ref": "Role"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "$ref": "Role",
+                        "_resolved": true
                       }
                     }
                   }
@@ -356,7 +410,50 @@
               }
             },
             "deprecated": false,
-            "security": []
+            "security": [],
+            "_path_parameters": []
+          }
+        }
+      },
+      {
+        "type": "endpoint_added",
+        "path": "/users/{id}",
+        "method": "DELETE",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增接口: DELETE /users/{id}",
+        "details": {
+          "path": "/users/{id}",
+          "method": "DELETE",
+          "operation": {
+            "summary": "删除用户",
+            "description": "",
+            "operationId": "deleteUser",
+            "tags": [
+              "users"
+            ],
+            "parameters": [
+              {
+                "name": "id",
+                "in": "path",
+                "description": "",
+                "required": true,
+                "deprecated": false,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "requestBody": null,
+            "responses": {
+              "204": {
+                "description": "用户删除成功",
+                "content": {}
+              }
+            },
+            "deprecated": false,
+            "security": [],
+            "_path_parameters": []
           }
         }
       },
@@ -383,6 +480,17 @@
           "severity": "minor",
           "breaking": false,
           "description": "新增可选query参数: status"
+        },
+        "required": false,
+        "parameter_name": "status",
+        "parameter_in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive",
+            "pending"
+          ]
         }
       },
       {
@@ -401,7 +509,11 @@
           "severity": "major",
           "breaking": true,
           "description": "参数page变为必填"
-        }
+        },
+        "parameter_name": "page",
+        "parameter_in": "query",
+        "old_value": false,
+        "new_value": true
       },
       {
         "type": "response_status_added",
@@ -419,36 +531,75 @@
         }
       },
       {
-        "type": "schema_added",
-        "schema": "Role",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增数据模型: Role",
+        "type": "field_added",
+        "path": "/users",
+        "method": "POST",
+        "severity": "major",
+        "breaking": true,
+        "description": "新增必填字段: phone（请求体新增必填字段，可能导致现有请求失败）",
         "details": {
-          "name": "Role",
+          "type": "field_added",
+          "field_name": "phone",
+          "required": true,
           "schema": {
-            "type": "object",
-            "required": [
-              "id",
-              "name"
-            ],
-            "properties": {
-              "id": {
-                "type": "integer"
-              },
-              "name": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              }
-            }
-          }
+            "type": "string"
+          },
+          "severity": "major",
+          "breaking": true,
+          "description": "新增必填字段: phone（请求体新增必填字段，可能导致现有请求失败）",
+          "field_path": "POST /users.requestBody.application/json.UserCreate",
+          "is_request_body": true
+        },
+        "field_name": "phone",
+        "field_path": "POST /users.requestBody.application/json.UserCreate",
+        "is_request_body": true,
+        "required": true,
+        "schema": {
+          "type": "string"
         }
       },
       {
         "type": "field_added",
-        "schema": "UserUpdate",
+        "path": "/users/{id}",
+        "method": "PUT",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增可选字段: status",
+        "details": {
+          "type": "field_added",
+          "field_name": "status",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "pending"
+            ]
+          },
+          "severity": "minor",
+          "breaking": false,
+          "description": "新增可选字段: status",
+          "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+          "is_request_body": true
+        },
+        "field_name": "status",
+        "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+        "is_request_body": true,
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive",
+            "pending"
+          ]
+        }
+      },
+      {
+        "type": "field_added",
+        "path": "/users/{id}",
+        "method": "PUT",
         "severity": "minor",
         "breaking": false,
         "description": "新增可选字段: phone",
@@ -462,8 +613,167 @@
           "severity": "minor",
           "breaking": false,
           "description": "新增可选字段: phone",
-          "field_path": "schema.UserUpdate"
+          "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+          "is_request_body": true
+        },
+        "field_name": "phone",
+        "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+        "is_request_body": true,
+        "required": false,
+        "schema": {
+          "type": "string"
         }
+      },
+      {
+        "type": "schema_added",
+        "schema": "Role",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增数据模型: Role",
+        "details": {
+          "name": "Role",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        }
+      },
+      {
+        "type": "field_type_changed",
+        "schema": "User",
+        "severity": "major",
+        "breaking": true,
+        "description": "字段类型变更: integer -> string",
+        "details": {
+          "type": "field_type_changed",
+          "old_value": "integer",
+          "new_value": "string",
+          "severity": "major",
+          "breaking": true,
+          "description": "字段类型变更: integer -> string",
+          "field_path": "schema.User.age",
+          "field_name": "age"
+        },
+        "field_name": "age",
+        "field_path": "schema.User.age",
+        "old_value": "integer",
+        "new_value": "string"
+      },
+      {
+        "type": "field_added",
+        "schema": "User",
+        "severity": "major",
+        "breaking": false,
+        "description": "新增必填字段: status",
+        "details": {
+          "type": "field_added",
+          "field_name": "status",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "pending"
+            ]
+          },
+          "severity": "major",
+          "breaking": false,
+          "description": "新增必填字段: status",
+          "field_path": "schema.User",
+          "is_request_body": false
+        },
+        "field_name": "status",
+        "field_path": "schema.User",
+        "is_request_body": false,
+        "required": true
+      },
+      {
+        "type": "field_added",
+        "schema": "User",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增可选字段: phone",
+        "details": {
+          "type": "field_added",
+          "field_name": "phone",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "severity": "minor",
+          "breaking": false,
+          "description": "新增可选字段: phone",
+          "field_path": "schema.User",
+          "is_request_body": false
+        },
+        "field_name": "phone",
+        "field_path": "schema.User",
+        "is_request_body": false,
+        "required": false
+      },
+      {
+        "type": "field_added",
+        "schema": "User",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增可选字段: updatedAt",
+        "details": {
+          "type": "field_added",
+          "field_name": "updatedAt",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "severity": "minor",
+          "breaking": false,
+          "description": "新增可选字段: updatedAt",
+          "field_path": "schema.User",
+          "is_request_body": false
+        },
+        "field_name": "updatedAt",
+        "field_path": "schema.User",
+        "is_request_body": false,
+        "required": false
+      },
+      {
+        "type": "field_added",
+        "schema": "UserCreate",
+        "severity": "major",
+        "breaking": false,
+        "description": "新增必填字段: phone",
+        "details": {
+          "type": "field_added",
+          "field_name": "phone",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "severity": "major",
+          "breaking": false,
+          "description": "新增必填字段: phone",
+          "field_path": "schema.UserCreate",
+          "is_request_body": false
+        },
+        "field_name": "phone",
+        "field_path": "schema.UserCreate",
+        "is_request_body": false,
+        "required": true
       },
       {
         "type": "field_added",
@@ -486,12 +796,17 @@
           "severity": "minor",
           "breaking": false,
           "description": "新增可选字段: status",
-          "field_path": "schema.UserUpdate"
-        }
+          "field_path": "schema.UserUpdate",
+          "is_request_body": false
+        },
+        "field_name": "status",
+        "field_path": "schema.UserUpdate",
+        "is_request_body": false,
+        "required": false
       },
       {
         "type": "field_added",
-        "schema": "User",
+        "schema": "UserUpdate",
         "severity": "minor",
         "breaking": false,
         "description": "新增可选字段: phone",
@@ -500,96 +815,18 @@
           "field_name": "phone",
           "required": false,
           "schema": {
-            "type": "string",
-            "description": "手机号"
+            "type": "string"
           },
           "severity": "minor",
           "breaking": false,
           "description": "新增可选字段: phone",
-          "field_path": "schema.User"
-        }
-      },
-      {
-        "type": "field_added",
-        "schema": "User",
-        "severity": "major",
-        "breaking": false,
-        "description": "新增必填字段: status",
-        "details": {
-          "type": "field_added",
-          "field_name": "status",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "enum": [
-              "active",
-              "inactive",
-              "pending"
-            ],
-            "description": "用户状态"
-          },
-          "severity": "major",
-          "breaking": false,
-          "description": "新增必填字段: status",
-          "field_path": "schema.User"
-        }
-      },
-      {
-        "type": "field_added",
-        "schema": "User",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增可选字段: updatedAt",
-        "details": {
-          "type": "field_added",
-          "field_name": "updatedAt",
-          "required": false,
-          "schema": {
-            "type": "string",
-            "format": "date-time",
-            "description": "更新时间"
-          },
-          "severity": "minor",
-          "breaking": false,
-          "description": "新增可选字段: updatedAt",
-          "field_path": "schema.User"
-        }
-      },
-      {
-        "type": "field_type_changed",
-        "schema": "User",
-        "severity": "major",
-        "breaking": true,
-        "description": "字段类型变更: integer -> string",
-        "details": {
-          "type": "field_type_changed",
-          "old_value": "integer",
-          "new_value": "string",
-          "severity": "major",
-          "breaking": true,
-          "description": "字段类型变更: integer -> string",
-          "field_path": "schema.User.age"
-        }
-      },
-      {
-        "type": "field_added",
-        "schema": "UserCreate",
-        "severity": "major",
-        "breaking": false,
-        "description": "新增必填字段: phone",
-        "details": {
-          "type": "field_added",
-          "field_name": "phone",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "description": "手机号"
-          },
-          "severity": "major",
-          "breaking": false,
-          "description": "新增必填字段: phone",
-          "field_path": "schema.UserCreate"
-        }
+          "field_path": "schema.UserUpdate",
+          "is_request_body": false
+        },
+        "field_name": "phone",
+        "field_path": "schema.UserUpdate",
+        "is_request_body": false,
+        "required": false
       }
     ],
     "summary": {
@@ -598,7 +835,7 @@
         "new": 3,
         "added": 2,
         "removed": 0,
-        "modified": 1
+        "modified": 3
       },
       "total_schemas": {
         "old": 3,
@@ -607,9 +844,9 @@
         "removed": 0,
         "modified": 3
       },
-      "total_changes": 13,
-      "breaking_changes": 2,
-      "non_breaking_changes": 11,
+      "total_changes": 16,
+      "breaking_changes": 3,
+      "non_breaking_changes": 13,
       "has_breaking_changes": true
     }
   },
@@ -620,7 +857,7 @@
         "new": 3,
         "added": 2,
         "removed": 0,
-        "modified": 1
+        "modified": 3
       },
       "total_schemas": {
         "old": 3,
@@ -629,9 +866,9 @@
         "removed": 0,
         "modified": 3
       },
-      "total_changes": 13,
-      "breaking_changes": 2,
-      "non_breaking_changes": 11,
+      "total_changes": 16,
+      "breaking_changes": 3,
+      "non_breaking_changes": 13,
       "has_breaking_changes": true
     },
     "breaking_changes": [
@@ -652,7 +889,41 @@
           "breaking": true,
           "description": "参数page变为必填"
         },
+        "parameter_name": "page",
+        "parameter_in": "query",
+        "old_value": false,
+        "new_value": true,
         "impact": "新增必填参数会导致现有调用失败",
+        "compatibility": "breaking"
+      },
+      {
+        "type": "field_added",
+        "path": "/users",
+        "method": "POST",
+        "severity": "major",
+        "breaking": true,
+        "description": "新增必填字段: phone（请求体新增必填字段，可能导致现有请求失败）",
+        "details": {
+          "type": "field_added",
+          "field_name": "phone",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "severity": "major",
+          "breaking": true,
+          "description": "新增必填字段: phone（请求体新增必填字段，可能导致现有请求失败）",
+          "field_path": "POST /users.requestBody.application/json.UserCreate",
+          "is_request_body": true
+        },
+        "field_name": "phone",
+        "field_path": "POST /users.requestBody.application/json.UserCreate",
+        "is_request_body": true,
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "impact": "请求体新增必填字段会导致缺少该字段的现有请求失败",
         "compatibility": "breaking"
       },
       {
@@ -668,56 +939,18 @@
           "severity": "major",
           "breaking": true,
           "description": "字段类型变更: integer -> string",
-          "field_path": "schema.User.age"
+          "field_path": "schema.User.age",
+          "field_name": "age"
         },
+        "field_name": "age",
+        "field_path": "schema.User.age",
+        "old_value": "integer",
+        "new_value": "string",
         "impact": "字段类型变更可能导致解析错误",
         "compatibility": "breaking"
       }
     ],
     "non_breaking_changes": [
-      {
-        "type": "endpoint_added",
-        "path": "/users/{id}",
-        "method": "DELETE",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增接口: DELETE /users/{id}",
-        "details": {
-          "path": "/users/{id}",
-          "method": "DELETE",
-          "operation": {
-            "summary": "删除用户",
-            "description": "",
-            "operationId": "deleteUser",
-            "tags": [
-              "users"
-            ],
-            "parameters": [
-              {
-                "name": "id",
-                "in": "path",
-                "description": "",
-                "required": true,
-                "deprecated": false,
-                "schema": {
-                  "type": "integer"
-                }
-              }
-            ],
-            "requestBody": null,
-            "responses": {
-              "204": {
-                "description": "用户删除成功",
-                "content": {}
-              }
-            },
-            "deprecated": false,
-            "security": []
-          }
-        },
-        "impact": "新增接口不影响现有客户端",
-        "compatibility": "non_breaking"
-      },
       {
         "type": "endpoint_added",
         "path": "/users/{id}/roles",
@@ -756,7 +989,24 @@
                     "schema": {
                       "type": "array",
                       "items": {
-                        "$ref": "Role"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "$ref": "Role",
+                        "_resolved": true
                       }
                     }
                   }
@@ -764,7 +1014,52 @@
               }
             },
             "deprecated": false,
-            "security": []
+            "security": [],
+            "_path_parameters": []
+          }
+        },
+        "impact": "新增接口不影响现有客户端",
+        "compatibility": "non_breaking"
+      },
+      {
+        "type": "endpoint_added",
+        "path": "/users/{id}",
+        "method": "DELETE",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增接口: DELETE /users/{id}",
+        "details": {
+          "path": "/users/{id}",
+          "method": "DELETE",
+          "operation": {
+            "summary": "删除用户",
+            "description": "",
+            "operationId": "deleteUser",
+            "tags": [
+              "users"
+            ],
+            "parameters": [
+              {
+                "name": "id",
+                "in": "path",
+                "description": "",
+                "required": true,
+                "deprecated": false,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "requestBody": null,
+            "responses": {
+              "204": {
+                "description": "用户删除成功",
+                "content": {}
+              }
+            },
+            "deprecated": false,
+            "security": [],
+            "_path_parameters": []
           }
         },
         "impact": "新增接口不影响现有客户端",
@@ -793,6 +1088,17 @@
           "severity": "minor",
           "breaking": false,
           "description": "新增可选query参数: status"
+        },
+        "required": false,
+        "parameter_name": "status",
+        "parameter_in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive",
+            "pending"
+          ]
         },
         "impact": "新增可选参数不影响现有客户端",
         "compatibility": "non_breaking"
@@ -815,38 +1121,49 @@
         "compatibility": "non_breaking"
       },
       {
-        "type": "schema_added",
-        "schema": "Role",
+        "type": "field_added",
+        "path": "/users/{id}",
+        "method": "PUT",
         "severity": "minor",
         "breaking": false,
-        "description": "新增数据模型: Role",
+        "description": "新增可选字段: status",
         "details": {
-          "name": "Role",
+          "type": "field_added",
+          "field_name": "status",
+          "required": false,
           "schema": {
-            "type": "object",
-            "required": [
-              "id",
-              "name"
-            ],
-            "properties": {
-              "id": {
-                "type": "integer"
-              },
-              "name": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              }
-            }
-          }
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "pending"
+            ]
+          },
+          "severity": "minor",
+          "breaking": false,
+          "description": "新增可选字段: status",
+          "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+          "is_request_body": true
         },
-        "impact": "新增模型不影响现有客户端",
+        "field_name": "status",
+        "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+        "is_request_body": true,
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive",
+            "pending"
+          ]
+        },
+        "impact": "新增可选字段不影响现有客户端",
         "compatibility": "non_breaking"
       },
       {
         "type": "field_added",
-        "schema": "UserUpdate",
+        "path": "/users/{id}",
+        "method": "PUT",
         "severity": "minor",
         "breaking": false,
         "description": "新增可选字段: phone",
@@ -860,9 +1177,157 @@
           "severity": "minor",
           "breaking": false,
           "description": "新增可选字段: phone",
-          "field_path": "schema.UserUpdate"
+          "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+          "is_request_body": true
+        },
+        "field_name": "phone",
+        "field_path": "PUT /users/{id}.requestBody.application/json.UserUpdate",
+        "is_request_body": true,
+        "required": false,
+        "schema": {
+          "type": "string"
         },
         "impact": "新增可选字段不影响现有客户端",
+        "compatibility": "non_breaking"
+      },
+      {
+        "type": "schema_added",
+        "schema": "Role",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增数据模型: Role",
+        "details": {
+          "name": "Role",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "impact": "新增模型不影响现有客户端",
+        "compatibility": "non_breaking"
+      },
+      {
+        "type": "field_added",
+        "schema": "User",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增必填字段: status",
+        "details": {
+          "type": "field_added",
+          "field_name": "status",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "pending"
+            ]
+          },
+          "severity": "major",
+          "breaking": false,
+          "description": "新增必填字段: status",
+          "field_path": "schema.User",
+          "is_request_body": false
+        },
+        "field_name": "status",
+        "field_path": "schema.User",
+        "is_request_body": false,
+        "required": true,
+        "impact": "响应模型新增必填字段不影响现有客户端（客户端会忽略多余字段）",
+        "compatibility": "non_breaking"
+      },
+      {
+        "type": "field_added",
+        "schema": "User",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增可选字段: phone",
+        "details": {
+          "type": "field_added",
+          "field_name": "phone",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "severity": "minor",
+          "breaking": false,
+          "description": "新增可选字段: phone",
+          "field_path": "schema.User",
+          "is_request_body": false
+        },
+        "field_name": "phone",
+        "field_path": "schema.User",
+        "is_request_body": false,
+        "required": false,
+        "impact": "新增可选字段不影响现有客户端",
+        "compatibility": "non_breaking"
+      },
+      {
+        "type": "field_added",
+        "schema": "User",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增可选字段: updatedAt",
+        "details": {
+          "type": "field_added",
+          "field_name": "updatedAt",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "severity": "minor",
+          "breaking": false,
+          "description": "新增可选字段: updatedAt",
+          "field_path": "schema.User",
+          "is_request_body": false
+        },
+        "field_name": "updatedAt",
+        "field_path": "schema.User",
+        "is_request_body": false,
+        "required": false,
+        "impact": "新增可选字段不影响现有客户端",
+        "compatibility": "non_breaking"
+      },
+      {
+        "type": "field_added",
+        "schema": "UserCreate",
+        "severity": "minor",
+        "breaking": false,
+        "description": "新增必填字段: phone",
+        "details": {
+          "type": "field_added",
+          "field_name": "phone",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "severity": "major",
+          "breaking": false,
+          "description": "新增必填字段: phone",
+          "field_path": "schema.UserCreate",
+          "is_request_body": false
+        },
+        "field_name": "phone",
+        "field_path": "schema.UserCreate",
+        "is_request_body": false,
+        "required": true,
+        "impact": "响应模型新增必填字段不影响现有客户端（客户端会忽略多余字段）",
         "compatibility": "non_breaking"
       },
       {
@@ -886,14 +1351,19 @@
           "severity": "minor",
           "breaking": false,
           "description": "新增可选字段: status",
-          "field_path": "schema.UserUpdate"
+          "field_path": "schema.UserUpdate",
+          "is_request_body": false
         },
+        "field_name": "status",
+        "field_path": "schema.UserUpdate",
+        "is_request_body": false,
+        "required": false,
         "impact": "新增可选字段不影响现有客户端",
         "compatibility": "non_breaking"
       },
       {
         "type": "field_added",
-        "schema": "User",
+        "schema": "UserUpdate",
         "severity": "minor",
         "breaking": false,
         "description": "新增可选字段: phone",
@@ -902,92 +1372,25 @@
           "field_name": "phone",
           "required": false,
           "schema": {
-            "type": "string",
-            "description": "手机号"
+            "type": "string"
           },
           "severity": "minor",
           "breaking": false,
           "description": "新增可选字段: phone",
-          "field_path": "schema.User"
+          "field_path": "schema.UserUpdate",
+          "is_request_body": false
         },
-        "impact": "新增可选字段不影响现有客户端",
-        "compatibility": "non_breaking"
-      },
-      {
-        "type": "field_added",
-        "schema": "User",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增必填字段: status",
-        "details": {
-          "type": "field_added",
-          "field_name": "status",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "enum": [
-              "active",
-              "inactive",
-              "pending"
-            ],
-            "description": "用户状态"
-          },
-          "severity": "major",
-          "breaking": false,
-          "description": "新增必填字段: status",
-          "field_path": "schema.User"
-        },
-        "impact": "新增可选字段不影响现有客户端",
-        "compatibility": "non_breaking"
-      },
-      {
-        "type": "field_added",
-        "schema": "User",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增可选字段: updatedAt",
-        "details": {
-          "type": "field_added",
-          "field_name": "updatedAt",
-          "required": false,
-          "schema": {
-            "type": "string",
-            "format": "date-time",
-            "description": "更新时间"
-          },
-          "severity": "minor",
-          "breaking": false,
-          "description": "新增可选字段: updatedAt",
-          "field_path": "schema.User"
-        },
-        "impact": "新增可选字段不影响现有客户端",
-        "compatibility": "non_breaking"
-      },
-      {
-        "type": "field_added",
-        "schema": "UserCreate",
-        "severity": "minor",
-        "breaking": false,
-        "description": "新增必填字段: phone",
-        "details": {
-          "type": "field_added",
-          "field_name": "phone",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "description": "手机号"
-          },
-          "severity": "major",
-          "breaking": false,
-          "description": "新增必填字段: phone",
-          "field_path": "schema.UserCreate"
-        },
+        "field_name": "phone",
+        "field_path": "schema.UserUpdate",
+        "is_request_body": false,
+        "required": false,
         "impact": "新增可选字段不影响现有客户端",
         "compatibility": "non_breaking"
       }
     ],
-    "risk_assessment": "中风险：检测到 2 个破坏性变更，建议通知受影响的团队并提供升级文档。",
+    "risk_assessment": "中风险：检测到 3 个破坏性变更，建议通知受影响的团队并提供升级文档。",
     "recommendations": [
+      "新增必填参数或字段时，建议设置默认值或在新版本中逐步推进。",
       "字段类型变更时，建议同时兼容旧类型，或提供版本化的API。",
       "建议在CI/CD流程中增加API兼容性检查门禁。",
       "破坏性变更建议升级主版本号（遵循语义化版本规范）。"
