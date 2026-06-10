@@ -113,8 +113,55 @@ class APIComparator:
 
         result["changes"] = self.whitelist_manager.filter_changes(result["changes"])
 
+        result["grouped_changes"] = self._generate_grouped_changes(result["changes"])
+
+        result["impact_summary"] = self._generate_impact_summary(result["changes"])
+
         result["summary"] = self._generate_summary(result)
         return result
+
+    def _generate_grouped_changes(self, changes):
+        grouped = {
+            "endpoints": {},
+            "schemas": {}
+        }
+
+        for change in changes:
+            if "path" in change and "method" in change:
+                path = change["path"]
+                method = change["method"]
+                if path not in grouped["endpoints"]:
+                    grouped["endpoints"][path] = {}
+                if method not in grouped["endpoints"][path]:
+                    grouped["endpoints"][path][method] = {
+                        "parameters": [],
+                        "request_body": [],
+                        "responses": {},
+                        "other": []
+                    }
+
+                entry = {k: v for k, v in change.items() if k != "details"}
+
+                if "parameter_in" in change:
+                    grouped["endpoints"][path][method]["parameters"].append(entry)
+                elif "is_request_body" in change:
+                    grouped["endpoints"][path][method]["request_body"].append(entry)
+                elif change.get("type", "").startswith("response") or "response_code" in change:
+                    resp_code = str(change.get("response_code", "default"))
+                    if resp_code not in grouped["endpoints"][path][method]["responses"]:
+                        grouped["endpoints"][path][method]["responses"][resp_code] = []
+                    grouped["endpoints"][path][method]["responses"][resp_code].append(entry)
+                else:
+                    grouped["endpoints"][path][method]["other"].append(entry)
+
+            elif "schema" in change:
+                schema_name = change["schema"]
+                if schema_name not in grouped["schemas"]:
+                    grouped["schemas"][schema_name] = []
+                entry = {k: v for k, v in change.items() if k != "details"}
+                grouped["schemas"][schema_name].append(entry)
+
+        return grouped
 
     def _compare_endpoints(self):
         paths_a = self.spec_a["paths"]
@@ -700,13 +747,21 @@ class APIComparator:
                 return type_str
             return str(schema)
 
-        ids_a = [get_schema_identifier(s) for s in schemas_a]
-        ids_b = [get_schema_identifier(s) for s in schemas_b]
+        def get_property_set(schema):
+            if "properties" in schema:
+                return set(schema["properties"].keys())
+            return set()
 
-        schemas_a_by_id = dict(zip(ids_a, schemas_a))
-        schemas_b_by_id = dict(zip(ids_b, schemas_b))
-
-        all_ids = set(ids_a) | set(ids_b)
+        def schema_overlap_score(schema_a, schema_b):
+            props_a = get_property_set(schema_a)
+            props_b = get_property_set(schema_b)
+            if not props_a and not props_b:
+                return 1.0
+            if not props_a or not props_b:
+                return 0.0
+            intersection = props_a & props_b
+            union = props_a | props_b
+            return len(intersection) / len(union)
 
         def expand_schema_refs(schema, spec):
             if "$ref" in schema:
@@ -714,71 +769,32 @@ class APIComparator:
                 return spec.get("schemas", {}).get(ref_name, schema)
             return schema
 
-        for sid in all_ids:
-            if sid not in ids_a:
-                field_path = f"{prefix}.added.{sid}"
-                if not self.whitelist_manager.is_field_ignored(field_path):
-                    added_schema = schemas_b_by_id[sid]
-                    changes.append({
-                        "type": f"{composite_type}_option_added",
-                        "composite_type": composite_type,
-                        "schema_id": sid,
-                        "schema": added_schema,
-                        "severity": "minor",
-                        "breaking": False,
-                        "description": f"{composite_type.upper()} 新增可选模式: {sid}",
-                        "field_path": prefix
-                    })
-                    expanded = expand_schema_refs(added_schema, self.spec_b)
-                    if "properties" in expanded:
-                        for prop_name, prop_schema in expanded["properties"].items():
-                            is_required = prop_name in expanded.get("required", [])
-                            prop_path = f"{prefix}.added.{sid}.{prop_name}"
-                            if not self.whitelist_manager.is_field_ignored(prop_path):
-                                changes.append({
-                                    "type": "field_added",
-                                    "field_name": prop_name,
-                                    "required": is_required,
-                                    "schema": prop_schema,
-                                    "composite_type": composite_type,
-                                    "schema_id": sid,
-                                    "severity": "minor",
-                                    "breaking": False,
-                                    "description": f"{composite_type.upper()} 模式[{sid}]新增{'必填' if is_required else '可选'}字段: {prop_name}",
-                                    "field_path": f"{prefix}.{sid}"
-                                })
-            elif sid not in ids_b:
-                field_path = f"{prefix}.removed.{sid}"
-                if not self.whitelist_manager.is_field_ignored(field_path):
-                    removed_schema = schemas_a_by_id[sid]
-                    changes.append({
-                        "type": f"{composite_type}_option_removed",
-                        "composite_type": composite_type,
-                        "schema_id": sid,
-                        "schema": removed_schema,
-                        "severity": "major",
-                        "breaking": True,
-                        "description": f"{composite_type.upper()} 移除模式: {sid}（可能导致现有请求失败）",
-                        "field_path": prefix
-                    })
-                    expanded = expand_schema_refs(removed_schema, self.spec_a)
-                    if "properties" in expanded:
-                        for prop_name, prop_schema in expanded["properties"].items():
-                            prop_path = f"{prefix}.removed.{sid}.{prop_name}"
-                            if not self.whitelist_manager.is_field_ignored(prop_path):
-                                changes.append({
-                                    "type": "field_removed",
-                                    "field_name": prop_name,
-                                    "composite_type": composite_type,
-                                    "schema_id": sid,
-                                    "severity": "major",
-                                    "breaking": True,
-                                    "description": f"{composite_type.upper()} 模式[{sid}]删除字段: {prop_name}",
-                                    "field_path": f"{prefix}.{sid}"
-                                })
-            else:
-                idx_a = ids_a.index(sid)
-                idx_b = ids_b.index(sid)
+        def get_stable_id(schema):
+            if "_ref_name" in schema:
+                return schema["_ref_name"]
+            if "$ref" in schema:
+                return schema["$ref"]
+            if "type" in schema and "properties" in schema:
+                props = sorted(schema["properties"].keys())
+                if len(props) >= 2:
+                    return f"{schema['type']}:{','.join(props[:2])}"
+            return get_schema_identifier(schema)
+
+        ids_a = [get_schema_identifier(s) for s in schemas_a]
+        ids_b = [get_schema_identifier(s) for s in schemas_b]
+
+        schemas_a_by_id = dict(zip(ids_a, schemas_a))
+        schemas_b_by_id = dict(zip(ids_b, schemas_b))
+
+        matched_a = set()
+        matched_b = set()
+
+        for sid_a in list(ids_a):
+            if sid_a in ids_b:
+                matched_a.add(sid_a)
+                matched_b.add(sid_a)
+                idx_a = ids_a.index(sid_a)
+                idx_b = ids_b.index(sid_a)
                 sub_changes = self._compare_field_schemas(
                     schemas_a[idx_a],
                     schemas_b[idx_b],
@@ -787,16 +803,122 @@ class APIComparator:
                 )
                 for sc in sub_changes:
                     sc["composite_type"] = composite_type
-                    sc["schema_id"] = sid
+                    sc["schema_id"] = sid_a
                     if composite_type == "allOf" and "_ref_name" in schemas_a[idx_a]:
                         sc["ref_name"] = schemas_a[idx_a]["_ref_name"]
                     if sc["type"] in ["field_added", "field_removed", "field_required_changed", "field_type_changed"]:
-                        field_name = sc.get("field_name", "")
                         if composite_type == "allOf" and sc.get("ref_name"):
                             sc["description"] = f"{composite_type.upper()} 引用[{sc['ref_name']}] {sc['description']}"
                         else:
-                            sc["description"] = f"{composite_type.upper()} 模式[{sid}] {sc['description']}"
+                            sc["description"] = f"{composite_type.upper()} 模式[{sid_a}] {sc['description']}"
                 changes.extend(sub_changes)
+
+        for sid_a in list(ids_a):
+            if sid_a in matched_a:
+                continue
+            schema_a = schemas_a_by_id[sid_a]
+            is_ref = "_ref_name" in schema_a or "$ref" in schema_a
+            if is_ref:
+                continue
+
+            best_match = None
+            best_score = 0.0
+            for sid_b in list(ids_b):
+                if sid_b in matched_b:
+                    continue
+                schema_b = schemas_b_by_id[sid_b]
+                if "_ref_name" in schema_b or "$ref" in schema_b:
+                    continue
+                score = schema_overlap_score(schema_a, schema_b)
+                if score > best_score:
+                    best_score = score
+                    best_match = sid_b
+
+            if best_match and best_score >= 0.3:
+                matched_a.add(sid_a)
+                matched_b.add(best_match)
+                stable_id = get_stable_id(schema_a)
+                idx_a = ids_a.index(sid_a)
+                idx_b = ids_b.index(best_match)
+                sub_changes = self._compare_field_schemas(
+                    schema_a,
+                    schemas_b_by_id[best_match],
+                    prefix=f"{prefix}[{idx_a}]",
+                    is_request_body=is_request_body
+                )
+                for sc in sub_changes:
+                    sc["composite_type"] = composite_type
+                    sc["schema_id"] = stable_id
+                    if sc["type"] in ["field_added", "field_removed", "field_required_changed", "field_type_changed"]:
+                        sc["description"] = f"{composite_type.upper()} 模式[{stable_id}] {sc['description']}"
+                changes.extend(sub_changes)
+
+        for sid_a in list(ids_a):
+            if sid_a in matched_a:
+                continue
+            field_path = f"{prefix}.removed.{sid_a}"
+            if not self.whitelist_manager.is_field_ignored(field_path):
+                removed_schema = schemas_a_by_id[sid_a]
+                changes.append({
+                    "type": f"{composite_type}_option_removed",
+                    "composite_type": composite_type,
+                    "schema_id": sid_a,
+                    "schema": removed_schema,
+                    "severity": "major",
+                    "breaking": True,
+                    "description": f"{composite_type.upper()} 移除模式: {sid_a}（可能导致现有请求失败）",
+                    "field_path": prefix
+                })
+                expanded = expand_schema_refs(removed_schema, self.spec_a)
+                if "properties" in expanded:
+                    for prop_name, prop_schema in expanded["properties"].items():
+                        prop_path = f"{prefix}.removed.{sid_a}.{prop_name}"
+                        if not self.whitelist_manager.is_field_ignored(prop_path):
+                            changes.append({
+                                "type": "field_removed",
+                                "field_name": prop_name,
+                                "composite_type": composite_type,
+                                "schema_id": sid_a,
+                                "severity": "major",
+                                "breaking": True,
+                                "description": f"{composite_type.upper()} 模式[{sid_a}]删除字段: {prop_name}",
+                                "field_path": f"{prefix}.{sid_a}"
+                            })
+
+        for sid_b in list(ids_b):
+            if sid_b in matched_b:
+                continue
+            field_path = f"{prefix}.added.{sid_b}"
+            if not self.whitelist_manager.is_field_ignored(field_path):
+                added_schema = schemas_b_by_id[sid_b]
+                changes.append({
+                    "type": f"{composite_type}_option_added",
+                    "composite_type": composite_type,
+                    "schema_id": sid_b,
+                    "schema": added_schema,
+                    "severity": "minor",
+                    "breaking": False,
+                    "description": f"{composite_type.upper()} 新增可选模式: {sid_b}",
+                    "field_path": prefix
+                })
+                expanded = expand_schema_refs(added_schema, self.spec_b)
+                if "properties" in expanded:
+                    for prop_name, prop_schema in expanded["properties"].items():
+                        is_required = prop_name in expanded.get("required", [])
+                        prop_path = f"{prefix}.added.{sid_b}.{prop_name}"
+                        if not self.whitelist_manager.is_field_ignored(prop_path):
+                            changes.append({
+                                "type": "field_added",
+                                "field_name": prop_name,
+                                "required": is_required,
+                                "schema": prop_schema,
+                                "composite_type": composite_type,
+                                "schema_id": sid_b,
+                                "severity": "minor",
+                                "breaking": False,
+                                "description": f"{composite_type.upper()} 模式[{sid_b}]新增{'必填' if is_required else '可选'}字段: {prop_name}",
+                                "field_path": f"{prefix}.{sid_b}"
+                            })
 
         return changes
 
@@ -879,3 +1001,76 @@ class APIComparator:
             "non_breaking_changes": len(non_breaking_changes),
             "has_breaking_changes": len(breaking_changes) > 0
         }
+
+    def _generate_impact_summary(self, changes):
+        impact = {
+            "by_endpoint": {},
+            "by_schema": {}
+        }
+
+        for change in changes:
+            if not change.get("breaking"):
+                continue
+
+            is_request = change.get("is_request_body", False)
+
+            if "path" in change and "method" in change:
+                path = change["path"]
+                method = change["method"]
+                key = f"{method} {path}"
+                if key not in impact["by_endpoint"]:
+                    impact["by_endpoint"][key] = {
+                        "path": path,
+                        "method": method,
+                        "request_breaking_fields": 0,
+                        "response_breaking_fields": 0,
+                        "total_breaking_fields": 0,
+                        "fields": []
+                    }
+
+                field_info = {
+                    "field_name": change.get("field_name", change.get("parameter_name", change.get("type"))),
+                    "type": change.get("type"),
+                    "location": "request" if is_request else "response",
+                    "severity": change.get("severity"),
+                    "description": change.get("description")
+                }
+
+                if is_request:
+                    impact["by_endpoint"][key]["request_breaking_fields"] += 1
+                else:
+                    impact["by_endpoint"][key]["response_breaking_fields"] += 1
+                impact["by_endpoint"][key]["total_breaking_fields"] += 1
+                impact["by_endpoint"][key]["fields"].append(field_info)
+
+            elif "schema" in change and "path" not in change:
+                schema_name = change["schema"]
+                if schema_name not in impact["by_schema"]:
+                    impact["by_schema"][schema_name] = {
+                        "schema_name": schema_name,
+                        "breaking_fields": 0,
+                        "fields": []
+                    }
+
+                field_info = {
+                    "field_name": change.get("field_name", change.get("type")),
+                    "type": change.get("type"),
+                    "severity": change.get("severity"),
+                    "description": change.get("description")
+                }
+
+                impact["by_schema"][schema_name]["breaking_fields"] += 1
+                impact["by_schema"][schema_name]["fields"].append(field_info)
+
+        impact["by_endpoint"] = dict(sorted(
+            impact["by_endpoint"].items(),
+            key=lambda x: x[1]["total_breaking_fields"],
+            reverse=True
+        ))
+        impact["by_schema"] = dict(sorted(
+            impact["by_schema"].items(),
+            key=lambda x: x[1]["breaking_fields"],
+            reverse=True
+        ))
+
+        return impact

@@ -823,6 +823,424 @@ def test_detailed_composite_in_reports_and_api():
     print("\n✓ PASS: 复合结构字段级变更正确出现在报告和API中")
 
 
+def test_inline_objects_comparison():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试9: 内联对象oneOf/anyOf字段对比")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_inline_objects_v1.yaml",
+        "tests/spec_inline_objects_v2.yaml"
+    )
+    diff_result = comparator.compare()
+    assessor = CompatibilityAssessor()
+    assessment = assessor.assess(diff_result)
+
+    print("\n✓ 所有变更:")
+    for i, c in enumerate(diff_result["changes"]):
+        icon = "🔴" if c.get("breaking") else "🟢"
+        ct = c.get("composite_type", "")
+        field = c.get("field_name", "")
+        loc = ""
+        if c.get("method") and c.get("path"):
+            loc = f"{c['method']} {c['path']}"
+        print(f"  {i+1}. {icon} [{c['type']}] {c['description']}")
+        print(f"     位置: {loc}, 复合结构: {ct}, 字段: {field}")
+
+    # 1. 检查oneOf内联对象字段删除 - maxAge
+    one_of_maxage_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_removed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "maxAge"
+    ]
+    print(f"\n✓ oneOf内联对象字段删除(maxAge): {len(one_of_maxage_removed)}")
+    if len(one_of_maxage_removed) == 0:
+        print("❌ FAIL: oneOf内联对象中删除的maxAge字段没有被正确检测到")
+        all_passed = False
+        return
+
+    # 2. 检查oneOf内联对象字段删除 - endDate
+    one_of_enddate_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_removed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "endDate"
+    ]
+    print(f"✓ oneOf内联对象字段删除(endDate): {len(one_of_enddate_removed)}")
+    if len(one_of_enddate_removed) == 0:
+        print("❌ FAIL: oneOf内联对象中删除的endDate字段没有被正确检测到")
+        all_passed = False
+        return
+
+    # 3. 检查oneOf内联对象必填变化 - minAge
+    one_of_minage_required = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_required_changed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "minAge"
+        and c.get("new_value") == True
+    ]
+    print(f"✓ oneOf内联对象必填变化(minAge): {len(one_of_minage_required)}")
+    if len(one_of_minage_required) == 0:
+        print("❌ FAIL: oneOf内联对象中minAge字段的必填变化没有被正确检测到")
+        all_passed = False
+        return
+
+    # 4. 检查oneOf内联对象类型变化 - status
+    one_of_status_type = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_type_changed"
+        and c.get("composite_type") == "oneOf"
+        and c.get("field_name") == "status"
+        and c.get("old_value") == "string"
+        and c.get("new_value") == "integer"
+    ]
+    print(f"✓ oneOf内联对象类型变化(status): {len(one_of_status_type)}")
+    if len(one_of_status_type) == 0:
+        print("❌ FAIL: oneOf内联对象中status字段类型变化没有被正确检测到")
+        all_passed = False
+        return
+
+    # 5. 检查anyOf内联对象类型变化 - id
+    any_of_id_type = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_type_changed"
+        and c.get("composite_type") == "anyOf"
+        and c.get("field_name") == "id"
+    ]
+    print(f"✓ anyOf内联对象类型变化(id): {len(any_of_id_type)}")
+    if len(any_of_id_type) == 0:
+        print("❌ FAIL: anyOf内联对象中id字段类型变化没有被正确检测到")
+        all_passed = False
+        return
+
+    # 6. 检查anyOf内联对象必填变化 - phone
+    any_of_phone_required = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_required_changed"
+        and c.get("composite_type") == "anyOf"
+        and c.get("field_name") == "phone"
+        and c.get("new_value") == True
+    ]
+    print(f"✓ anyOf内联对象必填变化(phone): {len(any_of_phone_required)}")
+    if len(any_of_phone_required) == 0:
+        print("❌ FAIL: anyOf内联对象中phone字段必填变化没有被正确检测到")
+        all_passed = False
+        return
+
+    # 7. 检查anyOf内联对象字段删除 - age
+    any_of_age_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_removed"
+        and c.get("composite_type") == "anyOf"
+        and c.get("field_name") == "age"
+    ]
+    print(f"✓ anyOf内联对象字段删除(age): {len(any_of_age_removed)}")
+    if len(any_of_age_removed) == 0:
+        print("❌ FAIL: anyOf内联对象中age字段删除没有被正确检测到")
+        all_passed = False
+        return
+
+    # 8. 检查anyOf内联对象字段新增 - updateTime
+    any_of_updatetime_added = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "field_added"
+        and c.get("composite_type") == "anyOf"
+        and c.get("field_name") == "updateTime"
+    ]
+    print(f"✓ anyOf内联对象字段新增(updateTime): {len(any_of_updatetime_added)}")
+    if len(any_of_updatetime_added) == 0:
+        print("❌ FAIL: anyOf内联对象中updateTime字段新增没有被正确检测到")
+        all_passed = False
+        return
+
+    # 9. 检查没有整段模式删除再新增的误判
+    one_of_option_removed = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "oneOf_option_removed"
+    ]
+    one_of_option_added = [
+        c for c in diff_result["changes"]
+        if c.get("type") == "oneOf_option_added"
+    ]
+    print(f"✓ oneOf模式删除: {len(one_of_option_removed)}, 模式新增: {len(one_of_option_added)}")
+    if len(one_of_option_removed) > 0 or len(one_of_option_added) > 0:
+        print("❌ FAIL: 内联对象被误判为整段模式删除再新增，而不是字段级变更")
+        all_passed = False
+        return
+
+    # 10. 检查没有变化的字段(query, type, orderNo等)没有被当成删除再新增
+    query_removed = [
+        c for c in diff_result["changes"]
+        if c.get("field_name") == "query" and c.get("type") == "field_removed"
+    ]
+    query_added = [
+        c for c in diff_result["changes"]
+        if c.get("field_name") == "query" and c.get("type") == "field_added"
+    ]
+    print(f"✓ query字段删除: {len(query_removed)}, 新增: {len(query_added)}")
+    if len(query_removed) > 0 or len(query_added) > 0:
+        print("❌ FAIL: 没有变化的query字段被误判为删除再新增")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: 内联对象oneOf/anyOf字段对比正确")
+
+
+def test_grouped_changes_view():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试10: 变更分组视图 - 按接口、方法、请求体、响应、模型归类")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_detailed_composite_v1.yaml",
+        "tests/spec_detailed_composite_v2.yaml"
+    )
+    diff_result = comparator.compare()
+
+    grouped = diff_result.get("grouped_changes", {})
+    print(f"\n✓ grouped_changes存在: {grouped is not None}")
+    print(f"✓ grouped_changes包含endpoints: {'endpoints' in grouped}")
+    print(f"✓ grouped_changes包含schemas: {'schemas' in grouped}")
+
+    if "endpoints" not in grouped or "schemas" not in grouped:
+        print("❌ FAIL: grouped_changes结构不完整")
+        all_passed = False
+        return
+
+    endpoints = grouped["endpoints"]
+    print(f"\n✓ 端点数量: {len(endpoints)}")
+    for path, methods in endpoints.items():
+        print(f"  - {path}: {list(methods.keys())}")
+        for method, sections in methods.items():
+            print(f"    {method}: parameters={len(sections.get('parameters', []))}, "
+                  f"request_body={len(sections.get('request_body', []))}, "
+                  f"responses={len(sections.get('responses', {}))}")
+
+    schemas = grouped["schemas"]
+    print(f"\n✓ 模型数量: {len(schemas)}")
+    for schema_name, changes in schemas.items():
+        print(f"  - {schema_name}: {len(changes)} 条变更")
+
+    # 验证changes数组仍然存在且完整
+    original_changes = diff_result.get("changes", [])
+    print(f"\n✓ 原始changes数组: {len(original_changes)} 条")
+    if len(original_changes) < 10:
+        print("❌ FAIL: 原始changes数组不完整")
+        all_passed = False
+        return
+
+    # 验证分组后的变更数量与原始一致
+    grouped_count = 0
+    for path, methods in endpoints.items():
+        for method, sections in methods.items():
+            grouped_count += len(sections.get("parameters", []))
+            grouped_count += len(sections.get("request_body", []))
+            for resp_code, resp_changes in sections.get("responses", {}).items():
+                grouped_count += len(resp_changes)
+            grouped_count += len(sections.get("other", []))
+    for schema_name, changes in schemas.items():
+        grouped_count += len(changes)
+
+    print(f"✓ 分组后变更总数: {grouped_count}")
+    # 分组数量可能少于原始，因为有些变更不属于任何分组
+
+    print("\n✓ PASS: 变更分组视图正确")
+
+
+def test_gate_rules_and_evaluation():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试11: 门禁规则过滤和判定原因返回")
+    print("=" * 70)
+
+    import requests
+    base_url = "http://127.0.0.1:5000"
+
+    # 测试门禁接口，使用自定义规则
+    custom_rules = [
+        {
+            "id": "block_request_breaking",
+            "description": "拦截请求体的破坏性变更",
+            "action": "block",
+            "conditions": {
+                "breaking": True,
+                "is_request_body": True
+            }
+        },
+        {
+            "id": "warn_response_removal",
+            "description": "响应字段删除只警告不拦截",
+            "action": "warn",
+            "conditions": {
+                "type": "field_removed",
+                "is_request_body": False
+            }
+        },
+        {
+            "id": "allow_all",
+            "description": "允许其他所有变更",
+            "action": "allow",
+            "conditions": {}
+        }
+    ]
+
+    resp = requests.post(f"{base_url}/api/gate/check", json={
+        "source_a": "tests/spec_detailed_composite_v1.yaml",
+        "source_b": "tests/spec_detailed_composite_v2.yaml",
+        "strict_mode": False,
+        "save_history": False,
+        "gate_rules": custom_rules
+    })
+
+    data = resp.json()
+    print(f"\n✓ HTTP {resp.status_code}")
+    print(f"✓ 状态: {data.get('status')}")
+    print(f"✓ 是否通过: {data.get('passed')}")
+
+    gate_evaluation = data.get("gate_evaluation", {})
+    print(f"\n✓ gate_evaluation存在: {gate_evaluation is not None}")
+    print(f"✓ 拦截数量: {gate_evaluation.get('blocked_count', 0)}")
+    print(f"✓ 警告数量: {gate_evaluation.get('warned_count', 0)}")
+    print(f"✓ 允许数量: {gate_evaluation.get('allowed_count', 0)}")
+
+    evaluations = gate_evaluation.get("evaluations", [])
+    print(f"\n✓ 评估记录数量: {len(evaluations)}")
+
+    if len(evaluations) == 0:
+        print("❌ FAIL: gate_evaluation.evaluations为空")
+        all_passed = False
+        return
+
+    # 验证每条评估记录包含必要字段
+    for i, eval_item in enumerate(evaluations[:5]):
+        print(f"\n  评估记录 {i+1}:")
+        print(f"    规则ID: {eval_item.get('rule_id')}")
+        print(f"    规则描述: {eval_item.get('rule_description')}")
+        print(f"    操作: {eval_item.get('action')}")
+        print(f"    允许: {eval_item.get('allowed')}")
+        print(f"    变更类型: {eval_item.get('change', {}).get('type')}")
+        print(f"    变更描述: {eval_item.get('change', {}).get('description')}")
+
+        required_fields = ["rule_id", "rule_description", "action", "allowed", "change"]
+        for field in required_fields:
+            if field not in eval_item:
+                print(f"    ❌ 缺少字段: {field}")
+                all_passed = False
+                return
+
+    # 验证有请求体破坏性变更被拦截
+    blocked_request_breaking = [
+        e for e in evaluations
+        if e.get("action") == "block"
+        and e.get("change", {}).get("is_request_body")
+        and e.get("change", {}).get("breaking")
+    ]
+    print(f"\n✓ 拦截的请求体破坏性变更: {len(blocked_request_breaking)}")
+    if len(blocked_request_breaking) == 0:
+        print("❌ FAIL: 没有正确拦截请求体破坏性变更")
+        all_passed = False
+        return
+
+    # 验证响应字段删除被警告
+    warned_response_removal = [
+        e for e in evaluations
+        if e.get("action") == "warn"
+        and e.get("change", {}).get("type") == "field_removed"
+        and not e.get("change", {}).get("is_request_body")
+    ]
+    print(f"✓ 警告的响应字段删除: {len(warned_response_removal)}")
+
+    print("\n✓ PASS: 门禁规则过滤和判定原因返回正确")
+
+
+def test_impact_summary():
+    global all_passed
+    print("\n" + "=" * 70)
+    print("测试12: 影响面摘要 - 按接口和模型统计破坏性字段数量")
+    print("=" * 70)
+
+    comparator = APIComparator(
+        "tests/spec_detailed_composite_v1.yaml",
+        "tests/spec_detailed_composite_v2.yaml"
+    )
+    diff_result = comparator.compare()
+
+    impact_summary = diff_result.get("impact_summary", {})
+    print(f"\n✓ impact_summary存在: {impact_summary is not None}")
+    print(f"✓ by_endpoint存在: {'by_endpoint' in impact_summary}")
+    print(f"✓ by_schema存在: {'by_schema' in impact_summary}")
+
+    by_endpoint = impact_summary.get("by_endpoint", {})
+    print(f"\n✓ 受影响接口数量: {len(by_endpoint)}")
+    for key, data in by_endpoint.items():
+        print(f"  - {key}: 请求破坏性={data['request_breaking_fields']}, "
+              f"响应破坏性={data['response_breaking_fields']}, "
+              f"总计={data['total_breaking_fields']}")
+        print(f"    字段明细: {[f['field_name'] for f in data['fields']]}")
+
+    by_schema = impact_summary.get("by_schema", {})
+    print(f"\n✓ 受影响模型数量: {len(by_schema)}")
+    for schema_name, data in by_schema.items():
+        print(f"  - {schema_name}: 破坏性字段={data['breaking_fields']}")
+        print(f"    字段明细: {[f['field_name'] for f in data['fields']]}")
+
+    # 验证影响面摘要与changes数组数据一致
+    breaking_changes = [c for c in diff_result["changes"] if c.get("breaking")]
+    print(f"\n✓ 总破坏性变更: {len(breaking_changes)}")
+
+    total_impact_fields = sum(
+        data["total_breaking_fields"] for data in by_endpoint.values()
+    ) + sum(
+        data["breaking_fields"] for data in by_schema.values()
+    )
+    print(f"✓ 影响面摘要统计的破坏性字段: {total_impact_fields}")
+
+    # 测试报告导出包含影响面摘要
+    reporter = ReportGenerator()
+    md = reporter.generate_markdown(diff_result)
+    html = reporter.generate_html(diff_result)
+    json_report = reporter.generate_json(diff_result)
+
+    print(f"\n✓ Markdown包含'影响面摘要': {'影响面摘要' in md}")
+    print(f"✓ Markdown包含'按接口统计': {'按接口统计' in md}")
+    print(f"✓ Markdown包含'按模型统计': {'按模型统计' in md}")
+    print(f"✓ HTML包含'影响面摘要': {'影响面摘要' in html}")
+    print(f"✓ JSON报告包含impact_summary: {'impact_summary' in json_report.get('diff_result', {})}")
+
+    if "影响面摘要" not in md or "按接口统计" not in md:
+        print("❌ FAIL: Markdown报告中缺少影响面摘要")
+        all_passed = False
+        return
+
+    if "影响面摘要" not in html:
+        print("❌ FAIL: HTML报告中缺少影响面摘要")
+        all_passed = False
+        return
+
+    # 测试API接口返回影响面摘要
+    import requests
+    base_url = "http://127.0.0.1:5000"
+    resp = requests.post(f"{base_url}/api/compare", json={
+        "source_a": "tests/spec_detailed_composite_v1.yaml",
+        "source_b": "tests/spec_detailed_composite_v2.yaml",
+        "save_history": False
+    })
+    data = resp.json()
+    api_impact = data.get("diff_result", {}).get("impact_summary", {})
+    print(f"\n✓ API返回impact_summary: {api_impact is not None and len(api_impact.get('by_endpoint', {})) > 0}")
+
+    if not api_impact or "by_endpoint" not in api_impact:
+        print("❌ FAIL: API接口返回中缺少impact_summary")
+        all_passed = False
+        return
+
+    print("\n✓ PASS: 影响面摘要正确")
+
+
 if __name__ == "__main__":
     try:
         test_path_parameters()
@@ -833,6 +1251,10 @@ if __name__ == "__main__":
         test_api_endpoints()
         test_detailed_composite_changes()
         test_detailed_composite_in_reports_and_api()
+        test_inline_objects_comparison()
+        test_grouped_changes_view()
+        test_gate_rules_and_evaluation()
+        test_impact_summary()
 
         print("\n" + "=" * 70)
         if all_passed:

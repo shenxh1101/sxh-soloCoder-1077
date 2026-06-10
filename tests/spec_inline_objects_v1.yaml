@@ -1,0 +1,80 @@
+openapi: 3.0.0
+info:
+  title: 内联对象复合结构测试 - V1
+  version: 1.0.0
+paths:
+  /search-inline:
+    post:
+      summary: 搜索接口（内联对象）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required:
+                    - query
+                    - type
+                  properties:
+                    query:
+                      type: string
+                    type:
+                      type: string
+                      enum: [user, order]
+                    minAge:
+                      type: integer
+                    maxAge:
+                      type: integer
+                    status:
+                      type: string
+                - type: object
+                  required:
+                    - orderNo
+                  properties:
+                    orderNo:
+                      type: string
+                    status:
+                      type: string
+                    startDate:
+                      type: string
+                      format: date
+                    endDate:
+                      type: string
+                      format: date
+      responses:
+        '200':
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    required:
+                      - id
+                      - name
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      age:
+                        type: integer
+                      phone:
+                        type: string
+                  - type: object
+                    required:
+                      - orderNo
+                      - amount
+                    properties:
+                      orderNo:
+                        type: string
+                      amount:
+                        type: number
+                      status:
+                        type: string
+                      createTime:
+                        type: string
+                        format: date-time

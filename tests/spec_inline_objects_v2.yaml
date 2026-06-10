@@ -1,0 +1,77 @@
+openapi: 3.0.0
+info:
+  title: 内联对象复合结构测试 - V2
+  version: 2.0.0
+paths:
+  /search-inline:
+    post:
+      summary: 搜索接口（内联对象）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required:
+                    - query
+                    - type
+                    - minAge
+                  properties:
+                    query:
+                      type: string
+                    type:
+                      type: string
+                      enum: [user, order]
+                    minAge:
+                      type: integer
+                    category:
+                      type: string
+                    status:
+                      type: string
+                - type: object
+                  required:
+                    - orderNo
+                  properties:
+                    orderNo:
+                      type: string
+                    status:
+                      type: integer
+                    startDate:
+                      type: string
+                      format: date
+      responses:
+        '200':
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    required:
+                      - id
+                      - name
+                      - phone
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      phone:
+                        type: string
+                  - type: object
+                    required:
+                      - orderNo
+                      - amount
+                    properties:
+                      orderNo:
+                        type: string
+                      amount:
+                        type: number
+                      status:
+                        type: string
+                      updateTime:
+                        type: string
+                        format: date-time

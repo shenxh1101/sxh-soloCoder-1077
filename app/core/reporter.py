@@ -11,6 +11,7 @@ class ReportGenerator:
         assessed = self.assessor.assess(diff_result)
         summary = diff_result.get("summary", {})
         info = diff_result.get("info", {})
+        impact_summary = diff_result.get("impact_summary", {})
 
         lines = []
 
@@ -36,6 +37,47 @@ class ReportGenerator:
         lines.append(f"| 删除模型 | {summary.get('total_schemas', {}).get('removed', 0)} |")
         lines.append(f"| 修改模型 | {summary.get('total_schemas', {}).get('modified', 0)} |")
         lines.append("")
+
+        lines.append("## 影响面摘要")
+        lines.append("")
+
+        by_endpoint = impact_summary.get("by_endpoint", {})
+        if by_endpoint:
+            lines.append("### 按接口统计")
+            lines.append("")
+            lines.append("| 接口 | 请求破坏性字段 | 响应破坏性字段 | 总计 |")
+            lines.append("|------|--------------|--------------|------|")
+            for key, data in by_endpoint.items():
+                lines.append(f"| `{data['method']}` {data['path']} | {data['request_breaking_fields']} | {data['response_breaking_fields']} | {data['total_breaking_fields']} |")
+            lines.append("")
+
+            for key, data in by_endpoint.items():
+                lines.append(f"#### `{data['method']}` {data['path']}")
+                lines.append("")
+                lines.append("| 字段 | 类型 | 位置 | 严重程度 | 描述 |")
+                lines.append("|------|------|------|---------|------|")
+                for field in data["fields"]:
+                    lines.append(f"| `{field['field_name']}` | {field['type']} | {field['location']} | {field['severity']} | {field['description']} |")
+                lines.append("")
+
+        by_schema = impact_summary.get("by_schema", {})
+        if by_schema:
+            lines.append("### 按模型统计")
+            lines.append("")
+            lines.append("| 模型 | 破坏性字段数 |")
+            lines.append("|------|-------------|")
+            for schema_name, data in by_schema.items():
+                lines.append(f"| `{schema_name}` | {data['breaking_fields']} |")
+            lines.append("")
+
+            for schema_name, data in by_schema.items():
+                lines.append(f"#### 模型: `{schema_name}`")
+                lines.append("")
+                lines.append("| 字段 | 类型 | 严重程度 | 描述 |")
+                lines.append("|------|------|---------|------|")
+                for field in data["fields"]:
+                    lines.append(f"| `{field['field_name']}` | {field['type']} | {field['severity']} | {field['description']} |")
+                lines.append("")
 
         lines.append("## 风险评估")
         lines.append("")
@@ -259,6 +301,8 @@ class ReportGenerator:
         <tr><td>修改模型</td><td>{schemas_modified}</td></tr>
     </table>
 
+    {impact_summary_html}
+
     <h2>⚠️ 风险评估</h2>
     <div class="{risk_class}">
         <strong>{risk_assessment}</strong>
@@ -305,6 +349,42 @@ class ReportGenerator:
             for change in assessed["non_breaking_changes"]:
                 non_breaking_html += self._format_change_html(change, "non-breaking", include_details)
 
+        impact_summary = diff_result.get("impact_summary", {})
+        impact_summary_html = "<h2>📈 影响面摘要</h2>"
+
+        by_endpoint = impact_summary.get("by_endpoint", {})
+        if by_endpoint:
+            impact_summary_html += "<h3>按接口统计</h3><table>"
+            impact_summary_html += "<tr><th>接口</th><th>请求破坏性字段</th><th>响应破坏性字段</th><th>总计</th></tr>"
+            for key, data in by_endpoint.items():
+                impact_summary_html += f"<tr><td><code>{data['method']}</code> {data['path']}</td><td>{data['request_breaking_fields']}</td><td>{data['response_breaking_fields']}</td><td><strong>{data['total_breaking_fields']}</strong></td></tr>"
+            impact_summary_html += "</table>"
+
+            for key, data in by_endpoint.items():
+                impact_summary_html += f"<h4><code>{data['method']}</code> {data['path']}</h4><table>"
+                impact_summary_html += "<tr><th>字段</th><th>类型</th><th>位置</th><th>严重程度</th><th>描述</th></tr>"
+                for field in data["fields"]:
+                    impact_summary_html += f"<tr><td><code>{field['field_name']}</code></td><td>{field['type']}</td><td>{field['location']}</td><td><span class='badge badge-{field['severity']}'>{field['severity']}</span></td><td>{field['description']}</td></tr>"
+                impact_summary_html += "</table>"
+
+        by_schema = impact_summary.get("by_schema", {})
+        if by_schema:
+            impact_summary_html += "<h3>按模型统计</h3><table>"
+            impact_summary_html += "<tr><th>模型</th><th>破坏性字段数</th></tr>"
+            for schema_name, data in by_schema.items():
+                impact_summary_html += f"<tr><td><code>{schema_name}</code></td><td><strong>{data['breaking_fields']}</strong></td></tr>"
+            impact_summary_html += "</table>"
+
+            for schema_name, data in by_schema.items():
+                impact_summary_html += f"<h4>模型: <code>{schema_name}</code></h4><table>"
+                impact_summary_html += "<tr><th>字段</th><th>类型</th><th>严重程度</th><th>描述</th></tr>"
+                for field in data["fields"]:
+                    impact_summary_html += f"<tr><td><code>{field['field_name']}</code></td><td>{field['type']}</td><td><span class='badge badge-{field['severity']}'>{field['severity']}</span></td><td>{field['description']}</td></tr>"
+                impact_summary_html += "</table>"
+
+        if not by_endpoint and not by_schema:
+            impact_summary_html += "<p>无破坏性变更</p>"
+
         endpoints_html = ""
         endpoints_added = diff_result.get("endpoints", {}).get("added", [])
         endpoints_removed = diff_result.get("endpoints", {}).get("removed", [])
@@ -337,6 +417,7 @@ class ReportGenerator:
             schemas_added=summary.get('total_schemas', {}).get('added', 0),
             schemas_removed=summary.get('total_schemas', {}).get('removed', 0),
             schemas_modified=summary.get('total_schemas', {}).get('modified', 0),
+            impact_summary_html=impact_summary_html,
             risk_class=risk_class,
             risk_assessment=assessed['risk_assessment'],
             recommendations_html=rec_html,
